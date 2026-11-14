@@ -266,7 +266,7 @@ export default function Dashboard({ regions, start, end, source }: { regions: Re
         <a className="primary-button" href={`/api/export?${params}`}><ArrowDownToLine size={17} /> Export activity</a>
       </div>
       <div className="filters" aria-label="Dashboard filters">
-        <label className="region-filter"><span><MapPin size={14} /> Study area</span><div><select value={regionId} onChange={(e) => select(e.target.value)}>{regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><ChevronDown size={15} /></div></label>
+        <label className="region-filter"><span><MapPin size={14} /> Study area</span><div><select aria-label="Study area" value={regionId} onChange={(e) => select(e.target.value)}>{regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><ChevronDown size={15} /></div></label>
         <label><span>From year</span><div><select value={from} onChange={(e) => { setFrom(Number(e.target.value)); setMonth(''); }}>{years.filter((year) => year <= to).map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={15} /></div></label>
         <label><span>To year</span><div><select value={to} onChange={(e) => { setTo(Number(e.target.value)); setMonth(''); }}>{years.filter((year) => year >= from).map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={15} /></div></label>
         <div className="coverage" title={`${dateText(start)} – ${dateText(end)}`}><Database size={15} /><span>Historical archive <strong>{monthText(start.slice(0, 7))} – {monthText(end.slice(0, 7))}</strong></span></div>
