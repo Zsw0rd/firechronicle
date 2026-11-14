@@ -1,0 +1,12 @@
+{
+  "label": "NASA FIRMS via UNICEF Air for Tomorrow",
+  "url": "https://github.com/UNICEF/airfortomorrow/tree/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical",
+  "inputs": [
+    {"platforms":["terra","aqua"],"start":"2020-01-01","end":"2025-06-30","kind":"archive","url":"https://media.githubusercontent.com/media/UNICEF/airfortomorrow/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical/fire_archive_M-C61_617608.csv"},
+    {"platforms":["snpp"],"start":"2020-01-01","end":"2025-06-30","kind":"archive","url":"https://media.githubusercontent.com/media/UNICEF/airfortomorrow/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical/fire_archive_SV-C2_617611.csv"},
+    {"platforms":["noaa20"],"start":"2020-01-01","end":"2025-06-30","kind":"archive","url":"https://media.githubusercontent.com/media/UNICEF/airfortomorrow/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical/fire_archive_J1V-C2_617609.csv"},
+    {"platforms":["terra","aqua"],"kind":"recent","url":"https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_7d.csv"},
+    {"platforms":["noaa20"],"kind":"recent","url":"https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_7d.csv"},
+    {"platforms":["noaa21"],"kind":"recent","url":"https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-21-viirs-c2/csv/J2_VIIRS_C2_Global_7d.csv"}
+  ]
+}

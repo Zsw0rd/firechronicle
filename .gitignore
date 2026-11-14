@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env*
+*.tsbuildinfo
+__pycache__/
+data/raw/
+.venv/
+playwright-report/
+test-results/
+.vercel/
+public/maplibre-worker.mjs

@@ -1,0 +1,64 @@
+# FireChronicle
+
+FireChronicle compares NASA FIRMS active-fire detections across satellites and time. The dashboard combines a recent hotspot map, monthly burning calendar, seasonal patterns, year comparisons and held-out calibration results.
+
+## Run locally
+
+Requires Node.js 22+ and npm. A generated regional dataset and basemap are included.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open [the local dashboard](http://localhost:3000). For a production build, run `npm run build` followed by `npm start`.
+
+## Pilot coverage
+
+- **Study areas.** Thailand and a Laos study area clipped at 21.8°N, the northern edge of the available archive window. Natural Earth's 1:50m country boundaries define the clips. The map uses Natural Earth 1:110m context boundaries.
+- **Historical archive.** January 2020 through June 2025, scoped to the standard-product portion of the [UNICEF Air for Tomorrow mirror of NASA FIRMS](https://github.com/UNICEF/airfortomorrow/tree/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical). Each region has 66 overlapping months of MODIS Terra/Aqua, VIIRS Suomi-NPP and VIIRS NOAA-20 detections. Archive-window dates indicate extract availability. Per-cell overpasses, valid fire-mask pixels and cloud coverage remain unverified.
+- **Recent snapshot.** The bundled data contain provisional FIRMS detections acquired November 7–14, 2026. The comparison uses full feed dates November 8–13 and aligns those dates against 2020–2024. November 7 and 14 are retained as map points because the rolling feed starts and ends partway through those dates. Labels use the actual acquisition window of each new snapshot.
+
+## Rebuild or extend the dataset
+
+Requires Python 3.11+.
+
+```powershell
+python -m pip install -r requirements.txt
+python pipeline/build.py
+python pipeline/build.py --refresh-recent
+python -m unittest pipeline.test_build
+```
+
+The first rebuild downloads about 780 MB of archive and rolling-feed inputs into `data/raw`. Later runs reuse those files. `--refresh-recent` fetches fresh rolling feeds. The build records input URLs, archive windows, SHA-256 hashes and cleaning counts in `data/firechronicle.json`. Raw archive files stay local. For a clean source-only deployment, the bundled JSON and basemap are sufficient.
+
+To add Assam, California, or another pilot study area, use a region configuration with a Natural Earth ISO3 country identifier or a WGS84 GeoJSON Polygon/MultiPolygon under `geometry`. Retrieve matching standard-quality inputs through the [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/) or use an existing regional archive, then supply a manifest with `kind`, `platforms`, `start`, `end` and `file` (relative to the manifest) or `url` for each archive CSV. Bounds and dates must reflect the acquired extract. Use at least three matched years per reference/sensor pair for the holdout evaluation.
+
+```powershell
+python pipeline/build.py --manifest data/my-sources.json --regions data/my-regions.json
+```
+
+## Method and validation
+
+1. Ingest FIRMS detections with UTC date/time, platform identity, confidence, product version and coordinates. Apply MODIS confidence ≥30 and VIIRS nominal/high filters. Filter known non-vegetation MODIS type codes when supplied. The historical mirror lacks type; the data may include persistent thermal sources. Recent hotspot exports also include FRP and day/night flags.
+2. Assign detections to 1,000 m × 1,000 m EPSG:6933 cells. Aggregate the union of occupied cells by UTC day. Terra and Aqua together count overlapping cell-days once. Distinct VIIRS platforms each get their own series. A count of zero represents zero qualifying detections within an available extract window. Without a declared window, the day remains unknown. Complete archive months require all their dates in the platform's window.
+3. Use Suomi-NPP as the reference. Estimate a pooled region/platform ratio of Suomi-NPP to target active grid-cell days, with a month-specific ratio when at least three overlaps exist for that calendar month. Shrink each seasonal ratio toward the pooled estimate using one average month of target activity as its weight.
+4. Hold out each overlap year and fit using the remaining years. Approve a factor only if it lowers the pooled monthly mean absolute error. The explorer shows each prediction, aggregated error and the 90th percentile of absolute residuals. The residual percentile describes historical error across evaluated months. It does not quantify the uncertainty of an individual prediction or support transfer to a new region.
+5. Prefer the observed standard Suomi-NPP series. When it is unavailable, use an eligible calibrated platform with a complete window. The bundled historical archive has reference data for every included month, so the calendar shows observed Suomi-NPP and the explorer shows MODIS estimates. NOAA-20 is calibrated for the provisional recent window. NOAA-21 appears as individual detections, and its standard-quality overlap has yet to be validated.
+
+| Study area | MODIS MAE before | MODIS MAE after | NOAA-20 MAE before | NOAA-20 MAE after |
+| --- | ---: | ---: | ---: | ---: |
+| Thailand | 6,748 | 695 | 464 | 382 |
+| Laos study area | 5,868 | 1,767 | 315 | 309 |
+
+Error is measured in active grid-cell days per month over six withheld-year folds. The last fold contains six months. The difference for NOAA-20 in Laos is small and its behavior under a longer operational transition remains untested.
+
+Historical comparisons use full years of reported Suomi-NPP activity and exclude the selected year from its own baseline. A sample below three years suppresses anomaly statistics. A zero historical median suppresses percentage change. Percentiles use the empirical midrank. Short samples are descriptive. Hotspot activity measures satellite detections over grid cells and days. Fire occurrence, incident totals and burned area require other evidence.
+
+## API and roadmap
+
+`/api/regions` returns study boundaries and archive dates. `/api/calendar`, `/api/activity`, `/api/anomalies` and `/api/seasonality` take `region`, optional `from` and `to` years. `/api/hotspots` supports `platform`, `daynight` and `day`. `/api/export` returns filtered activity CSV or hotspot CSV with `kind=hotspots`. The calendar also exports PNG.
+
+Phases 1–6 have complete regional paths with NASA FIRMS inputs, a reproducible analytical build, Next.js API, interactive dashboard and verification. The pilot API reads versioned, precomputed JSON. The full history, Assam and California datasets, on-demand polygons, historical point exports, cloud/overpass masks, PostGIS storage and automated refresh remain future work. For Vercel, use the Next.js preset with the repository root. No API token is required for the included snapshot.
+
+Sources include [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/), [NASA FIRMS active fire feeds](https://firms.modaps.eosdis.nasa.gov/content/active_fire/), [UNICEF Air for Tomorrow](https://github.com/UNICEF/airfortomorrow), and [Natural Earth](https://www.naturalearthdata.com/).

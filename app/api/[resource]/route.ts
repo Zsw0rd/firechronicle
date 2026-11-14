@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { csv, loadDataset, summarize } from '@/lib/data';
+
+export const dynamic = 'force-dynamic';
+
+const resources = new Set(['regions', 'activity', 'calendar', 'anomalies', 'seasonality', 'hotspots', 'export']);
+
+function download(name: string, body: string) {
+  return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${name}.csv"` } });
+}
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
+  const { resource } = await params;
+  if (!resources.has(resource)) return NextResponse.json({ error: 'Unknown resource' }, { status: 404 });
+
+  let dataset;
+  try {
+    dataset = await loadDataset();
+  } catch (error) {
+    console.error('Unable to read the regional dataset', error);
+    return NextResponse.json({ error: 'Regional dataset is unavailable. Run the Python data build.' }, { status: 503 });
+  }
+
+  const { searchParams } = request.nextUrl;
+  if (resource === 'regions') {
+    return NextResponse.json({ regions: dataset.regions, archiveStart: dataset.archiveStart,
+      archiveEnd: dataset.archiveEnd, source: dataset.source, method: dataset.methodVersion });
+  }
+
+  const region = dataset.regions.find((item) => item.id === searchParams.get('region'));
+  if (!region) return NextResponse.json({ error: 'No data available for this area. Choose a study region.' }, { status: 404 });
+  const fromText = searchParams.get('from') ?? dataset.archiveStart.slice(0, 4);
+  const toText = searchParams.get('to') ?? dataset.archiveEnd.slice(0, 4);
+  if (!/^\d{4}$/.test(fromText) || !/^\d{4}$/.test(toText) || fromText > toText) {
+    return NextResponse.json({ error: 'Choose a valid year range.' }, { status: 400 });
+  }
+
+  const series = dataset.series[region.id];
+  const exportKind = searchParams.get('kind') ?? 'activity';
+  if (resource === 'export' && !['activity', 'hotspots'].includes(exportKind)) {
+    return NextResponse.json({ error: 'Unknown export.' }, { status: 400 });
+  }
+  if (resource === 'hotspots' || (resource === 'export' && exportKind === 'hotspots')) {
+    const platform = searchParams.get('platform');
+    const daylight = searchParams.get('daynight');
+    const day = searchParams.get('day');
+    const points = series.hotspots.filter((p) => (!platform || p.platform === platform) &&
+      (!daylight || p.daynight === daylight) && (!day || p.day === day));
+    if (resource === 'hotspots') return NextResponse.json({ points });
+    return download(`firechronicle-${region.id}-hotspots`, csv([
+      ['region', 'acq_date_utc', 'acq_time_utc', 'latitude', 'longitude', 'satellite', 'daynight', 'confidence', 'frp_mw', 'version', 'data_source'],
+      ...points.map((p) => [region.name, p.day, p.time, p.lat, p.lon, p.platform, p.daynight, p.confidence, p.frp, p.version, 'NASA FIRMS NRT']),
+    ]));
+  }
+
+  const result = summarize(dataset, region, Number(fromText), Number(toText));
+  if (resource === 'calendar') return NextResponse.json({ ...result, method: dataset.methodVersion });
+  if (resource === 'activity') return NextResponse.json({ region: region.id, months: result.months });
+  if (resource === 'anomalies') return NextResponse.json({ region: region.id, baselineYears: result.baselineYears,
+    months: result.months.map(({ month, comparison }) => ({ month, comparison })) });
+  if (resource === 'seasonality') return NextResponse.json({ region: region.id, baselineYears: result.baselineYears, medians: result.seasons });
+  return download(`firechronicle-${region.id}-${fromText}-${toText}`, csv([
+    ['region', 'month_utc', 'viirs_equivalent_active_cell_days', 'status', 'platform', 'calibration_factor', 'calibration_holdout_abs_error_p90', 'same_month_median', 'change_percent', 'percentile', 'baseline_sample_size', 'method', 'data_source', 'source_url'],
+    ...result.months.map((row) => [region.name, row.month, row.activity, row.status, row.source, row.factor,
+      row.status === 'calibrated' && row.source ? result.models[row.source]?.errorP90 : null,
+      row.comparison?.median, row.comparison?.change, row.comparison?.percentile, row.comparison?.years,
+      dataset.methodVersion, dataset.source.label, dataset.source.url]),
+  ]));
+}
