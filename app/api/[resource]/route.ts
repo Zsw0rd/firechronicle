@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { csv, loadDataset, summarize } from '@/lib/data';
 import { containsPoint, readPolygon } from '@/lib/polygon';
+import { filterArchive, loadHotspotIndex, loadHotspotMonth, summarizeHotspots } from '@/lib/hotspot-archive';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,12 +59,47 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const polygonText = searchParams.get('polygon');
     const polygon = polygonText === null ? null : readPolygon(polygonText);
     if (polygonText !== null && !polygon) return NextResponse.json({ error: 'Provide a simple polygon with 3 to 40 distinct points.' }, { status: 400 });
-    const points = series.hotspots.filter((p) => (!platform || p.platform === platform) &&
-      (!daylight || p.daynight === daylight) && (!day || p.day === day) && (!polygon || containsPoint(polygon, p.lon, p.lat)));
-    if (resource === 'hotspots') return NextResponse.json({ points });
-    return download(`firechronicle-${region.id}-hotspots${polygon ? '-selection' : ''}`, csv([
-      ['region', 'acq_date_utc', 'acq_time_utc', 'latitude', 'longitude', 'satellite', 'daynight', 'confidence', 'frp_mw', 'version', 'data_source'],
-      ...points.map((p) => [region.name, p.day, p.time, p.lat, p.lon, p.platform, p.daynight, p.confidence, p.frp, p.version, 'NASA FIRMS NRT']),
+    const month = searchParams.get('month');
+    const header = ['region', 'acq_date_utc', 'acq_time_utc', 'latitude', 'longitude', 'satellite', 'daynight', 'confidence', 'frp_mw', 'version', 'data_source', 'source_url'];
+    const name = `firechronicle-${region.id}-hotspots${month ? `-${month}` : ''}${polygon ? '-selection' : ''}`;
+    if (month !== null) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || (day && !/^\d{4}-\d{2}-\d{2}$/.test(day))) {
+        return NextResponse.json({ error: 'Choose a valid archive month and date.' }, { status: 400 });
+      }
+      const index = await loadHotspotIndex();
+      const metadata = index[region.id]?.[month];
+      if (!metadata) return NextResponse.json({ error: 'Standard hotspot records are unavailable for this region and month.' }, { status: 404 });
+      const buffer = await loadHotspotMonth(region.id, month, metadata);
+      const records = filterArchive(buffer, month, platform, daylight, day, polygon);
+      if (resource === 'hotspots') return NextResponse.json(summarizeHotspots(records,
+        Object.fromEntries(Object.entries(metadata.coverageDays).filter(([p]) => !platform || p === platform))));
+
+      const source = region.source ?? dataset.source;
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(encoder.encode(csv([header]))); },
+        pull(controller) {
+          const lines = [];
+          while (lines.length < 1024) {
+            const value = records.next();
+            if (value.done) break;
+            const p = value.value.point;
+            lines.push([region.name, p.day, p.time, p.lat.toFixed(6), p.lon.toFixed(6), p.platform, p.daynight, p.confidence,
+              p.frp?.toFixed(2), p.version, source.label, source.url]);
+          }
+          if (lines.length) controller.enqueue(encoder.encode(csv(lines)));
+          else controller.close();
+        },
+      });
+      return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${name}.csv"` } });
+    }
+
+    const points = series.hotspots.filter((p) => (!platform || p.platform === platform) && (!daylight || p.daynight === daylight) &&
+      (!day || p.day === day) && (!polygon || containsPoint(polygon, p.lon, p.lat)));
+    if (resource === 'hotspots') return NextResponse.json(summarizeHotspots(points.map((point) => ({ point }))));
+    return download(name, csv([header,
+      ...points.map((p) => [region.name, p.day, p.time, p.lat, p.lon, p.platform, p.daynight, p.confidence, p.frp, p.version, 'NASA FIRMS NRT', 'https://firms.modaps.eosdis.nasa.gov/content/active_fire/']),
     ]));
   }
 

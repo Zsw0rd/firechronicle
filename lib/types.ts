@@ -63,6 +63,12 @@ export interface Hotspot {
   frp: number | null;
 }
 
+export interface HotspotResult {
+  points: Hotspot[];
+  total: number;
+  platforms: { platform: string; detections: number; cellDays: number | null; archiveDays: number | null }[];
+}
+
 export interface RegionSeries {
   months: Month[];
   models: Record<string, Calibration>;

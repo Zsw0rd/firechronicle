@@ -6,12 +6,13 @@ import type { FeatureCollection, Point } from 'geojson';
 import type { Map, GeoJSONSource, Popup } from 'maplibre-gl';
 import { platformLabels, type Coordinate, type Hotspot, type Region } from '@/lib/types';
 
-const colors: Record<string, string> = { terra: '#8edeef', aqua: '#8edeef', noaa20: '#ff9b52', noaa21: '#ffde83', snpp: '#f58b9d' };
+const colors: Record<string, string> = { terra: '#72ddfb', aqua: '#aaadff', noaa20: '#ffa763', noaa21: '#ffd685', snpp: '#ff8d9b' };
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-export default function StudyMap({ regions, selected, points, onSelect, vertices, drawing, onVertex }: {
+export default function StudyMap({ regions, selected, points, onSelect, vertices, drawing, onVertex, imagery }: {
   regions: Region[]; selected: Region; points: Hotspot[]; onSelect: (region: string) => void;
   vertices: Coordinate[]; drawing: boolean; onVertex: (vertex: Coordinate) => void;
+  imagery: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
@@ -38,17 +39,21 @@ export default function StudyMap({ regions, selected, points, onSelect, vertices
           version: 8,
           sources: {
             countries: { type: 'geojson', data: '/world.json', attribution: '<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>' },
+            imagery: { type: 'raster', tileSize: 256, maxzoom: 8,
+              tiles: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg'],
+              attribution: '<a href="https://www.earthdata.nasa.gov/data/tools/gibs" target="_blank" rel="noopener noreferrer">NASA GIBS</a>' },
             areas: { type: 'geojson', data: { type: 'FeatureCollection', features: regions.map((r) => ({ type: 'Feature', geometry: r.geometry, properties: { id: r.id } })) } },
             hotspots: { type: 'geojson', data: empty },
             selection: { type: 'geojson', data: empty },
           },
           layers: [
-            { id: 'ocean', type: 'background', paint: { 'background-color': '#0b1e29' } },
-            { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#223336' } },
-            { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#496063', 'line-opacity': 0.74, 'line-width': 1 } },
-            { id: 'study-areas', type: 'fill', source: 'areas', paint: { 'fill-color': '#eda667', 'fill-opacity': 0.13 } },
-            { id: 'study-outlines', type: 'line', source: 'areas', paint: { 'line-color': '#98775d', 'line-width': 1.3 } },
-            { id: 'study-focus', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#ffb574', 'line-width': 2 } },
+            { id: 'ocean', type: 'background', paint: { 'background-color': '#142635' } },
+            { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#304241' } },
+            { id: 'basemap-imagery', type: 'raster', source: 'imagery', paint: { 'raster-opacity': 0.84, 'raster-saturation': -0.46, 'raster-brightness-max': 0.64 } },
+            { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#b0c2bd', 'line-opacity': 0.35, 'line-width': 0.9 } },
+            { id: 'study-areas', type: 'fill', source: 'areas', paint: { 'fill-color': '#61b8a8', 'fill-opacity': 0.10 } },
+            { id: 'study-outlines', type: 'line', source: 'areas', paint: { 'line-color': '#a5b9b1', 'line-opacity': 0.66, 'line-width': 1 } },
+            { id: 'study-focus', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#95eed5', 'line-width': 1.6 } },
             { id: 'glow', type: 'circle', source: 'hotspots', paint: { 'circle-radius': 7, 'circle-color': ['get', 'color'], 'circle-opacity': 0.16, 'circle-blur': 0.85 } },
             { id: 'detections', type: 'circle', source: 'hotspots', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2, 7, 3.2, 10, 5], 'circle-color': ['get', 'color'], 'circle-opacity': 0.86 } },
             { id: 'selection-fill', type: 'fill', source: 'selection', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#82f0df', 'fill-opacity': 0.15 } },
@@ -91,6 +96,10 @@ export default function StudyMap({ regions, selected, points, onSelect, vertices
     return () => { mounted = false; popup.current?.remove(); map.current?.remove(); map.current = null; };
   }, [regions]);
 
+  useEffect(() => {
+    if (ready) map.current?.setLayoutProperty('basemap-imagery', 'visibility', imagery ? 'visible' : 'none');
+  }, [ready, imagery]);
+
   function focus() {
     const [west, south, east, north] = selected.bounds;
     map.current?.fitBounds([[west, south], [east, north]], { padding: 44, maxZoom: 8, duration: 650 });
@@ -101,7 +110,7 @@ export default function StudyMap({ regions, selected, points, onSelect, vertices
     const [west, south, east, north] = selected.bounds;
     popup.current?.remove();
     map.current.setFilter('study-focus', ['==', ['get', 'id'], selected.id]);
-    map.current.fitBounds([[west, south], [east, north]], { padding: 44, maxZoom: 8, duration: 650 });
+    map.current.fitBounds([[west, south], [east, north]], { padding: 34, maxZoom: 8, duration: 650 });
   }, [ready, selected]);
 
   useEffect(() => {

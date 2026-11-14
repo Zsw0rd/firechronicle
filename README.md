@@ -39,6 +39,8 @@ python -m pipeline.expand
 
 The expansion downloads approximately 120 MB of intersecting Parquet tiles. DuckDB reprojects and deduplicates the detections before the existing harmonization code runs. Use `--pilot` to select the base snapshot and `--output` to write to a separate file. After a fresh `pipeline/build.py`, run the expansion again to restore all four regions.
 
+Run `python -m pipeline.pack_hotspots` after rebuilding the expansion to regenerate the compressed archive used by the map. It verifies the source tile hashes and packages approximately 24 MB of derived files. The bundled archive supplies individual standard-processing detections for Assam and California. Use the **Archive** toggle or **View this month on map** in the calendar to explore them. The map uses a maximum of 2,000 plotted points, while detection totals and streaming CSVs use every matching point. A drawn polygon returns per-satellite detections and uncalibrated 1 km cell-days for the selected month. A cell counts once per day per satellite. Archive days excluded by NASA's missing-data table do not contribute. Monthly summaries can include partial coverage for a satellite.
+
 To update the rolling feed without rebuilding the historical series, run `python -m pipeline.expand --refresh-recent-only`. The GitHub **Refresh FIRMS snapshot** workflow runs daily and supports manual runs. It refreshes the repository data. The hosted app needs a new deployment to serve each snapshot unless Git-based deployment is connected.
 
 ### Thailand and Laos
@@ -79,8 +81,8 @@ Historical comparisons use available complete Suomi-NPP calendar months and excl
 
 ## API and roadmap
 
-`/api/regions` returns study boundaries and archive dates. `/api/calendar`, `/api/activity`, `/api/anomalies` and `/api/seasonality` take `region`, optional `from` and `to` years. `/api/hotspots` supports `platform`, `daynight`, `day` and a `polygon` of semicolon-separated `longitude,latitude` vertices. `/api/export` returns filtered activity CSV, hotspot CSV with `kind=hotspots`, or held-out predictions with `kind=validation` and `platform`. The calendar also exports PNG. Drawn polygons filter the recent hotspots already within the selected study area and their CSV.
+`/api/regions` returns study boundaries and archive dates. `/api/calendar`, `/api/activity`, `/api/anomalies` and `/api/seasonality` take `region`, optional `from` and `to` years. `/api/hotspots` supports `platform`, `daynight`, `day` and a `polygon` of semicolon-separated `longitude,latitude` vertices. Add `month=YYYY-MM` to query the historical point archive for Assam or California. The response includes map points, total detections and per-satellite summaries. `/api/export` returns filtered activity CSV, full hotspot CSV with `kind=hotspots`, or held-out predictions with `kind=validation` and `platform`. The calendar also exports PNG. The satellite basemap comes from [NASA GIBS Blue Marble](https://nasa-gibs.github.io/gibs-api-docs/map-library-usage/).
 
-The API reads a versioned, precomputed JSON snapshot. Historical polygon aggregation, historical point exports, cloud/overpass masks, and PostGIS storage remain open. For Vercel, use the Next.js preset with the repository root. No API token is required for the included snapshot.
+The API reads a versioned JSON snapshot and a compressed monthly point archive. Full harmonized polygon time series, historical point coverage for Thailand and Laos, cloud/overpass masks, and PostGIS storage remain open. For Vercel, use the Next.js preset with the repository root. No API token is required for the included snapshot.
 
 Sources include [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/), [NASA FIRMS active fire feeds](https://firms.modaps.eosdis.nasa.gov/content/active_fire/), [UNICEF Air for Tomorrow](https://github.com/UNICEF/airfortomorrow), and [Natural Earth](https://www.naturalearthdata.com/).
