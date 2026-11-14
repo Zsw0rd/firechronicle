@@ -1,0 +1,18 @@
+{
+  "archive": {
+    "label": "NASA FIRMS via Fire Harmony v1.0",
+    "url": "https://huggingface.co/datasets/warrensaw530/fire-harmony/tree/9c1c703472d727d9f9b42477df39440bb34b2b64/v1.0/hotspots",
+    "download": "https://huggingface.co/datasets/warrensaw530/fire-harmony/resolve/9c1c703472d727d9f9b42477df39440bb34b2b64/v1.0/hotspots",
+    "license": "CC BY 4.0"
+  },
+  "standardWindows": {
+    "terra": ["2000-11-01", "2026-06-30"],
+    "aqua": ["2002-07-04", "2026-06-30"],
+    "snpp": ["2012-01-20", "2026-04-27"],
+    "noaa20": ["2018-04-01", "2026-05-31"]
+  },
+  "regions": [
+    {"id": "assam", "name": "Assam", "location": "India", "admin1": "IN-AS"},
+    {"id": "california", "name": "California", "location": "United States", "admin1": "US-CA"}
+  ]
+}

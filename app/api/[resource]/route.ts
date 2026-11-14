@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { csv, loadDataset, summarize } from '@/lib/data';
+import { containsPoint, readPolygon } from '@/lib/polygon';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,25 +31,37 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const region = dataset.regions.find((item) => item.id === searchParams.get('region'));
   if (!region) return NextResponse.json({ error: 'No data available for this area. Choose a study region.' }, { status: 404 });
-  const fromText = searchParams.get('from') ?? dataset.archiveStart.slice(0, 4);
-  const toText = searchParams.get('to') ?? dataset.archiveEnd.slice(0, 4);
+  const fromText = searchParams.get('from') ?? (region.archiveStart ?? dataset.archiveStart).slice(0, 4);
+  const toText = searchParams.get('to') ?? (region.archiveEnd ?? dataset.archiveEnd).slice(0, 4);
   if (!/^\d{4}$/.test(fromText) || !/^\d{4}$/.test(toText) || fromText > toText) {
     return NextResponse.json({ error: 'Choose a valid year range.' }, { status: 400 });
   }
 
   const series = dataset.series[region.id];
   const exportKind = searchParams.get('kind') ?? 'activity';
-  if (resource === 'export' && !['activity', 'hotspots'].includes(exportKind)) {
+  if (resource === 'export' && !['activity', 'hotspots', 'validation'].includes(exportKind)) {
     return NextResponse.json({ error: 'Unknown export.' }, { status: 400 });
+  }
+  if (resource === 'export' && exportKind === 'validation') {
+    const platform = searchParams.get('platform') ?? 'modis';
+    if (!Object.hasOwn(series.models, platform)) return NextResponse.json({ error: 'Calibration evidence is unavailable.' }, { status: 404 });
+    const source = region.source ?? dataset.source;
+    return download(`firechronicle-${region.id}-${platform}-validation`, csv([
+      ['region', 'platform', 'month_utc', 'suomi_npp_observed_grid_cell_days', 'unadjusted_grid_cell_days', 'estimated_grid_cell_days', 'source_url'],
+      ...series.models[platform].predictions.map((row) => [region.name, platform, row.month, row.reference, row.unadjusted, row.predicted, source.url]),
+    ]));
   }
   if (resource === 'hotspots' || (resource === 'export' && exportKind === 'hotspots')) {
     const platform = searchParams.get('platform');
     const daylight = searchParams.get('daynight');
     const day = searchParams.get('day');
+    const polygonText = searchParams.get('polygon');
+    const polygon = polygonText === null ? null : readPolygon(polygonText);
+    if (polygonText !== null && !polygon) return NextResponse.json({ error: 'Provide a simple polygon with 3 to 40 distinct points.' }, { status: 400 });
     const points = series.hotspots.filter((p) => (!platform || p.platform === platform) &&
-      (!daylight || p.daynight === daylight) && (!day || p.day === day));
+      (!daylight || p.daynight === daylight) && (!day || p.day === day) && (!polygon || containsPoint(polygon, p.lon, p.lat)));
     if (resource === 'hotspots') return NextResponse.json({ points });
-    return download(`firechronicle-${region.id}-hotspots`, csv([
+    return download(`firechronicle-${region.id}-hotspots${polygon ? '-selection' : ''}`, csv([
       ['region', 'acq_date_utc', 'acq_time_utc', 'latitude', 'longitude', 'satellite', 'daynight', 'confidence', 'frp_mw', 'version', 'data_source'],
       ...points.map((p) => [region.name, p.day, p.time, p.lat, p.lon, p.platform, p.daynight, p.confidence, p.frp, p.version, 'NASA FIRMS NRT']),
     ]));
@@ -65,6 +78,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ...result.months.map((row) => [region.name, row.month, row.activity, row.status, row.source, row.factor,
       row.status === 'calibrated' && row.source ? result.models[row.source]?.errorP90 : null,
       row.comparison?.median, row.comparison?.change, row.comparison?.percentile, row.comparison?.years,
-      dataset.methodVersion, dataset.source.label, dataset.source.url]),
+      dataset.methodVersion, result.source.label, result.source.url]),
   ]));
 }

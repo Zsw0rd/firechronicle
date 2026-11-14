@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronDown, CircleHelp, Database, Flame,
   Layers3, MapPin, Radio, Satellite, TrendingUp } from 'lucide-react';
-import { months, platformLabels, type CalendarMonth, type DashboardData, type Hotspot, type Region } from '@/lib/types';
+import { months, platformLabels, type CalendarMonth, type Coordinate, type DashboardData, type DataSource, type Hotspot, type Region } from '@/lib/types';
+import { readPolygon } from '@/lib/polygon';
 import Chart from './chart';
 import StudyMap from './map';
 
@@ -70,8 +71,8 @@ function Calendar({ data, active, onSelect }: { data: DashboardData; active: Cal
     });
     ctx.fillStyle = '#bebbc7';
     ctx.font = '14px sans-serif';
-    ctx.fillText('NASA FIRMS via UNICEF Air for Tomorrow · Dashes indicate unavailable values.', 32, image.height - 58);
-    ctx.fillText(`Suomi-NPP baseline: ${data.baselineYears.join(', ')} · UTC calendar months`, 32, image.height - 32);
+    ctx.fillText(`${data.source.label} · * Calibrated · Dashes indicate unavailable values`, 32, image.height - 58);
+    ctx.fillText(`Suomi-NPP baseline years: ${data.baselineYears[0] ?? '—'}–${data.baselineYears.at(-1) ?? '—'} · UTC calendar months`, 32, image.height - 32);
     const link = document.createElement('a');
     link.download = `firechronicle-${data.region.id}-${mode}.png`;
     link.href = image.toDataURL('image/png');
@@ -98,12 +99,12 @@ function Calendar({ data, active, onSelect }: { data: DashboardData; active: Cal
         const value = mode === 'activity' ? row?.activity : row?.comparison?.change;
         const label = value == null ? 'Unavailable' : mode === 'activity' ? format.format(value) : signed(value);
         return <td key={key}><button type="button" className={shade === null ? 'missing' : ''} style={shade === null ? undefined : { background: colors[shade], color: shade >= 5 ? '#221522' : '#fff5ee' }}
-          aria-label={`${month} ${year}, ${label}`} aria-pressed={active?.month === key} disabled={!row} onClick={() => onSelect(key)}>{value == null ? '–' : label}</button></td>;
+          aria-label={`${month} ${year}, ${label}${row?.status === 'calibrated' ? ', calibrated estimate' : ''}`} aria-pressed={active?.month === key} disabled={!row} onClick={() => onSelect(key)}>{value == null ? '–' : label}{value != null && row?.status === 'calibrated' && <sup>*</sup>}</button></td>;
       })}</tr>)}</tbody>
     </table></div> : <p className="empty">No archived months in this range.</p>}
     <div className="calendar-caption">
       <div className="heat-legend"><span>{mode === 'activity' ? 'Lower' : 'Below median'}</span><div>{colors.map((color) => <i key={color} style={{ background: color }} />)}</div><span>{mode === 'activity' ? 'Higher' : 'Above median'}</span></div>
-      <span><i className="missing-key" /> Unavailable</span>
+      <span>{data.months.some((row) => row.status === 'calibrated') && <span>* Calibrated</span>} <i className="missing-key" /> Unavailable</span>
     </div>
     {active && <div className="month-detail" aria-live="polite">
       <div><strong>{monthText(active.month)}</strong><span>{active.source ? platformLabels[active.source] : 'Archive unavailable'}</span></div>
@@ -111,7 +112,7 @@ function Calendar({ data, active, onSelect }: { data: DashboardData; active: Cal
       <div><strong>{active.comparison ? format.format(active.comparison.median) : '—'}</strong><span>Same-month median</span></div>
       <div><strong>{active.comparison?.change == null ? '—' : signed(active.comparison.change)}</strong><span>{active.comparison ? `${percentileText(active.comparison.percentile)} · ${active.comparison.years} comparison years` : 'Comparison unavailable'}</span></div>
       {Object.keys(active.sensors).length > 0 && <div className="sensor-counts">
-        {['modis', 'snpp', 'noaa20', 'noaa21'].filter((id) => active.sensors[id]).map((id) =>
+        {Object.keys(active.sensors).filter((id) => !['terra', 'aqua'].includes(id) || !active.sensors.modis).map((id) =>
           <span key={id}>{platformLabels[id]} · {format.format(active.sensors[id].detections)} detections</span>)}
       </div>}
     </div>}
@@ -155,9 +156,9 @@ function Harmonization({ data }: { data: DashboardData }) {
   const same = evidence?.predictions ?? [];
   const options = [['reference', 'Suomi‑NPP observed', '#81cbc8'], ['unadjusted', 'Before calibration', '#a598ad'], ['predicted', 'Withheld-year estimate', '#ffac7a']] as const;
   return <section className="panel explorer" id="harmonization"><div className="panel-heading"><div><h2><Layers3 /> Sensor harmonization</h2><p>Each year was predicted using factors trained on the other years.</p></div>
-    <select aria-label="Calibration sensor" value={sensor ?? ''} onChange={(e) => setRequested(e.target.value)}>
+    <div className="actions"><select aria-label="Calibration sensor" value={sensor ?? ''} onChange={(e) => setRequested(e.target.value)}>
       {Object.keys(data.models).map((key) => <option key={key} value={key}>{platformLabels[key]}</option>)}
-    </select></div>
+    </select>{evidence && <a className="icon-button" aria-label="Download calibration CSV" title="Download calibration CSV" href={`/api/export?region=${data.region.id}&kind=validation&platform=${sensor}`}><ArrowDownToLine size={16} /></a>}</div></div>
     {evidence ? <><div className="validation">
       <div><span>MAE before calibration</span><strong>{format.format(evidence.rawMae)}</strong></div>
       <div><span>MAE after calibration</span><strong>{format.format(evidence.adjustedMae)}</strong></div>
@@ -188,11 +189,10 @@ function RecentComparison({ recent }: { recent: NonNullable<DashboardData['recen
   </section>;
 }
 
-export default function Dashboard({ regions, start, end, source }: { regions: Region[]; start: string; end: string; source: { label: string; url: string } }) {
-  const years = Array.from({ length: Number(end.slice(0, 4)) - Number(start.slice(0, 4)) + 1 }, (_, index) => Number(start.slice(0, 4)) + index);
+export default function Dashboard({ regions, start, end, source }: { regions: Region[]; start: string; end: string; source: DataSource }) {
   const [regionId, setRegion] = useState(regions[0].id);
-  const [from, setFrom] = useState(years[0]);
-  const [to, setTo] = useState(years.at(-1)!);
+  const [from, setFrom] = useState(Number((regions[0].archiveStart ?? start).slice(0, 4)));
+  const [to, setTo] = useState(Number((regions[0].archiveEnd ?? end).slice(0, 4)));
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [pointError, setPointError] = useState('');
@@ -204,10 +204,21 @@ export default function Dashboard({ regions, start, end, source }: { regions: Re
   const [availableDays, setAvailableDays] = useState<string[]>([]);
   const [methodOpen, setMethodOpen] = useState(false);
   const [loaded, setLoaded] = useState('');
+  const [drawing, setDrawing] = useState(false);
+  const [vertices, setVertices] = useState<Coordinate[]>([]);
   const region = regions.find((item) => item.id === regionId)!;
+  const first = region.archiveStart ?? start;
+  const last = region.archiveEnd ?? end;
+  const currentSource = region.source ?? source;
+  const firstYear = Number(first.slice(0, 4));
+  const years = Array.from({ length: Number(last.slice(0, 4)) - firstYear + 1 }, (_, index) => firstYear + index);
   const params = new URLSearchParams({ region: regionId, from: String(from), to: String(to) }).toString();
   const active = data?.months.find((row) => row.month === selectedMonth) ?? data?.months.findLast((row) => row.activity !== null);
-  const mapParams = new URLSearchParams({ region: regionId, platform, daynight: daylight, day }).toString();
+  const polygon = vertices.map(String).join(';');
+  const validPolygon = !!readPolygon(polygon);
+  const hotspotFilters = new URLSearchParams({ region: regionId, platform, daynight: daylight, day });
+  if (!drawing && validPolygon) hotspotFilters.set('polygon', polygon);
+  const mapParams = hotspotFilters.toString();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -244,6 +255,11 @@ export default function Dashboard({ regions, start, end, source }: { regions: Re
   function select(id: string) {
     if (id === regionId) return;
     setRegion(id);
+    const next = regions.find((item) => item.id === id)!;
+    setFrom(Number((next.archiveStart ?? start).slice(0, 4)));
+    setTo(Number((next.archiveEnd ?? end).slice(0, 4)));
+    setDrawing(false);
+    setVertices([]);
     setDay('');
     setMonth('');
     setPoints([]);
@@ -269,19 +285,28 @@ export default function Dashboard({ regions, start, end, source }: { regions: Re
         <label className="region-filter"><span><MapPin size={14} /> Study area</span><div><select aria-label="Study area" value={regionId} onChange={(e) => select(e.target.value)}>{regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><ChevronDown size={15} /></div></label>
         <label><span>From year</span><div><select value={from} onChange={(e) => { setFrom(Number(e.target.value)); setMonth(''); }}>{years.filter((year) => year <= to).map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={15} /></div></label>
         <label><span>To year</span><div><select value={to} onChange={(e) => { setTo(Number(e.target.value)); setMonth(''); }}>{years.filter((year) => year >= from).map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={15} /></div></label>
-        <div className="coverage" title={`${dateText(start)} – ${dateText(end)}`}><Database size={15} /><span>Historical archive <strong>{monthText(start.slice(0, 7))} – {monthText(end.slice(0, 7))}</strong></span></div>
+        <div className="coverage" title={`${dateText(first)} – ${dateText(last)}`}><Database size={15} /><span>Historical archive <strong>{monthText(first.slice(0, 7))} – {monthText(last.slice(0, 7))}</strong></span></div>
       </div>
 
       <div className="overview-grid">
         <section className="panel map-panel"><div className="panel-heading"><div><h2><MapPin /> Recent hotspots</h2>
           <p>{current?.hotspotWindow ? `${dateText(current.hotspotWindow.first)} – ${dateText(current.hotspotWindow.last)} · Provisional` : 'NASA FIRMS provisional observations'}</p></div>
           <a className="icon-button" aria-label="Download hotspot CSV" title="Download hotspot CSV" href={`/api/export?${mapParams}&kind=hotspots`}><ArrowDownToLine size={16} /></a></div>
-          <StudyMap regions={regions} selected={region} points={points} onSelect={select} />
+          <StudyMap regions={regions} selected={region} points={points} onSelect={select} drawing={drawing} vertices={vertices}
+            onVertex={(point) => setVertices((previous) => previous.length < 40 && !previous.some((vertex) => String(vertex) === String(point)) ? [...previous, point] : previous)} />
           <div className="map-filters">
             <select aria-label="Hotspot satellite" value={platform} onChange={(event) => setPlatform(event.target.value)}><option value="">All satellites</option>{['terra', 'aqua', 'snpp', 'noaa20', 'noaa21'].map((id) => <option key={id} value={id}>{platformLabels[id]}</option>)}</select>
             <select aria-label="Hotspot day or night" value={daylight} onChange={(e) => setDaylight(e.target.value)}><option value="">Day &amp; night</option><option value="D">Day</option><option value="N">Night</option></select>
             <select aria-label="Hotspot date" value={day} onChange={(e) => setDay(e.target.value)}><option value="">All dates</option>{availableDays.map((item) => <option key={item} value={item}>{dateText(item)}</option>)}</select>
             <span>{pointError || `${format.format(points.length)} detections`}</span>
+          </div>
+          <div className="selection-tools">
+            {drawing ? <><button type="button" disabled={!validPolygon} onClick={() => setDrawing(false)}>Apply hotspot filter</button>
+              <button type="button" disabled={!vertices.length} onClick={() => setVertices((previous) => previous.slice(0, -1))}>Undo point</button>
+              <button type="button" onClick={() => { setDrawing(false); setVertices([]); }}>Cancel</button>
+              <span role="status">{vertices.length >= 3 && !validPolygon ? 'Use a shape with no crossing edges.' : `Click the map to add at least 3 points · ${vertices.length}/40`}</span></>
+              : validPolygon ? <><button type="button" onClick={() => setVertices([])}>Clear selection</button><span>Polygon filters recent hotspots and their CSV.</span></>
+                : <button type="button" onClick={() => setDrawing(true)}>Draw hotspot area</button>}
           </div>
         </section>
 
@@ -300,19 +325,20 @@ export default function Dashboard({ regions, start, end, source }: { regions: Re
       {error && <p className="panel empty" role="alert">{error}</p>}
       {current ? <><Calendar data={current} active={active} onSelect={setMonth} /><History data={current} />{recent && <RecentComparison recent={recent} />}<Harmonization data={current} /></>
         : !error && <p className="panel empty" role="status">Loading historical activity…</p>}
-      <footer><span><Flame size={16} /> FireChronicle</span><a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={13} /></a></footer>
+      <footer><span><Flame size={16} /> FireChronicle</span><a href={currentSource.url} target="_blank" rel="noreferrer">{currentSource.label} <ArrowUpRight size={13} /></a></footer>
     </main>
-    {methodOpen && <Methodology onClose={() => setMethodOpen(false)} source={source} data={current} />}
+    {methodOpen && <Methodology onClose={() => setMethodOpen(false)} source={currentSource} data={current} />}
   </>;
 }
 
-function Methodology({ onClose, source, data }: { onClose: () => void; source: { label: string; url: string }; data: DashboardData | null }) {
+function Methodology({ onClose, source, data }: { onClose: () => void; source: DataSource; data: DashboardData | null }) {
   return <dialog className="method-dialog" ref={(node) => { if (node && !node.open) node.showModal(); }} onClose={onClose}>
     <form method="dialog"><button className="icon-button" aria-label="Close methodology">×</button></form>
     <h2>Methodology</h2>
     <p>Each 1 km² equal-area cell contributes once per UTC day when the selected sensor detects a qualifying thermal anomaly. This metric describes observed activity. Cloud cover and overpass timing affect what a sensor sees.</p>
     <p>Suomi‑NPP is the historical reference. FireChronicle only applies other platforms’ region-specific factors when calibration reduces the average error across withheld years. Calibration uncertainty is represented by the held-out errors in the sensor panel.</p>
-    <p>Archive dates describe the source window. Satellite observation coverage is unverified. The selected same-month comparison excludes its own year and uses {data?.baselineYears.length ? data.baselineYears.join(', ') : 'complete Suomi‑NPP years'}. The recent comparison aligns the same dates, and the hotspot layer displays provisional detections.</p>
+    <p>Archive dates describe the source window. Satellite observation coverage is unverified. The same-month comparison uses available Suomi‑NPP months and excludes the selected year. {data?.baselineYears.length ? `Reference years span ${data.baselineYears[0]}–${data.baselineYears.at(-1)}. ` : ''}The recent comparison aligns the same dates, and the hotspot layer displays provisional detections.</p>
+    {source.license && <p>The point archive is licensed under {source.license}. FireChronicle derives its own equal-area activity and calibration from the points.</p>}
     <p><a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={15} /></a></p>
   </dialog>;
 }

@@ -83,6 +83,10 @@ select { background: #20212e; border: 1px solid #373849; border-radius: 7px; min
 .map-filters { min-height: 52px; display: flex; align-items: center; flex-wrap: wrap; padding: 9px 13px; gap: 8px; }
 .map-filters select { min-height: 31px; }
 .map-filters > span { margin-left: auto; color: var(--muted); font: 400 11px var(--mono); }
+.selection-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 0 13px 10px; color: var(--muted); font-size: 11px; }
+.selection-tools button { border: 1px solid #41424e; border-radius: 6px; background: #242534; padding: 5px 8px; }
+.selection-tools button:disabled { opacity: .55; }
+.heatmap sup { margin-left: 2px; font-size: 8px; }
 
 .snapshot-body { padding: 0 19px 13px; }
 .snapshot-main { padding: 12px 14px; border-radius: 8px; border: 1px solid #423644; background: linear-gradient(127deg, #2a202d 0%, #211e2b 100%); }

@@ -13,7 +13,13 @@ export interface Region {
   bounds: [number, number, number, number];
   center: [number, number];
   geometry: Polygon | MultiPolygon;
+  archiveStart?: string;
+  archiveEnd?: string;
+  source?: DataSource;
 }
+
+export interface DataSource { label: string; url: string; license?: string }
+export type Coordinate = [number, number];
 
 export interface SensorCount { active: number; detections: number }
 export interface Month {
@@ -71,13 +77,14 @@ export interface Dataset {
   generatedAt: string;
   archiveStart: string;
   archiveEnd: string;
-  source: { label: string; url: string };
+  source: DataSource;
   regions: Region[];
   series: Record<string, RegionSeries>;
 }
 
 export interface DashboardData {
   region: Region;
+  source: DataSource;
   months: CalendarMonth[];
   seasons: (number | null)[];
   peakMonth: number | null;

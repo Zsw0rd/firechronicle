@@ -21,6 +21,28 @@ Open [the local dashboard](http://localhost:3000). For a production build, run `
 
 ## Rebuild or extend the dataset
 
+### Assam and California
+
+Both study areas span **November 2000 through June 2026**, with 161 observed, 143 calibrated and four unavailable months each. FireChronicle recomputes 1 km active grid-cell days and calibration from individual standard-quality NASA FIRMS detections in [Fire Harmony v1.0 by Warren Saw](https://huggingface.co/datasets/warrensaw530/fire-harmony), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source normalizes confidence categories and coordinates. Natural Earth 1:10m administrative boundaries define the regions. The [NASA FIRMS missing-data table](https://firms.modaps.eosdis.nasa.gov/api/missing_data/) supplies dates excluded from standard-product availability. Historical NOAA-21 records in the source are provisional.
+
+| Study area | MODIS overlap months | MAE before calibration | MAE after calibration |
+| --- | ---: | ---: | ---: |
+| Assam | 157 | 593 | 137 |
+| California | 157 | 1,271 | 414 |
+
+The sensor panel and its CSV show withheld predictions. Earliest months use Terra-only factors where eligible. Validation measures error during overlap. Transfer to earlier years remains uncertain.
+
+```powershell
+python -m pip install -r requirements-expansion.txt
+python -m pipeline.expand
+```
+
+The expansion downloads approximately 120 MB of intersecting Parquet tiles. DuckDB reprojects and deduplicates the detections before the existing harmonization code runs. Use `--pilot` to select the base snapshot and `--output` to write to a separate file. After a fresh `pipeline/build.py`, run the expansion again to restore all four regions.
+
+To update the rolling feed without rebuilding the historical series, run `python -m pipeline.expand --refresh-recent-only`. The GitHub **Refresh FIRMS snapshot** workflow runs daily and supports manual runs. It refreshes the repository data. The hosted app needs a new deployment to serve each snapshot unless Git-based deployment is connected.
+
+### Thailand and Laos
+
 Requires Python 3.11+.
 
 ```powershell
@@ -32,7 +54,7 @@ python -m unittest pipeline.test_build
 
 The first rebuild downloads about 780 MB of archive and rolling-feed inputs into `data/raw`. Later runs reuse those files. `--refresh-recent` fetches fresh rolling feeds. The build records input URLs, archive windows, SHA-256 hashes and cleaning counts in `data/firechronicle.json`. Raw archive files stay local. For a clean source-only deployment, the bundled JSON and basemap are sufficient.
 
-To add Assam, California, or another pilot study area, use a region configuration with a Natural Earth ISO3 country identifier or a WGS84 GeoJSON Polygon/MultiPolygon under `geometry`. Retrieve matching standard-quality inputs through the [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/) or use an existing regional archive, then supply a manifest with `kind`, `platforms`, `start`, `end` and `file` (relative to the manifest) or `url` for each archive CSV. Bounds and dates must reflect the acquired extract. Use at least three matched years per reference/sensor pair for the holdout evaluation.
+To add another pilot study area, use a region configuration with a Natural Earth ISO3 country identifier or a WGS84 GeoJSON Polygon/MultiPolygon under `geometry`. Retrieve matching standard-quality inputs through the [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/) or use an existing regional archive, then supply a manifest with `kind`, `platforms`, `start`, `end` and `file` (relative to the manifest) or `url` for each archive CSV. Bounds and dates must reflect the acquired extract. Use at least three matched years per reference/sensor pair for the holdout evaluation.
 
 ```powershell
 python pipeline/build.py --manifest data/my-sources.json --regions data/my-regions.json
@@ -53,12 +75,12 @@ python pipeline/build.py --manifest data/my-sources.json --regions data/my-regio
 
 Error is measured in active grid-cell days per month over six withheld-year folds. The last fold contains six months. The difference for NOAA-20 in Laos is small and its behavior under a longer operational transition remains untested.
 
-Historical comparisons use full years of reported Suomi-NPP activity and exclude the selected year from its own baseline. A sample below three years suppresses anomaly statistics. A zero historical median suppresses percentage change. Percentiles use the empirical midrank. Short samples are descriptive. Hotspot activity measures satellite detections over grid cells and days. Fire occurrence, incident totals and burned area require other evidence.
+Historical comparisons use available complete Suomi-NPP calendar months and exclude the selected year from its own baseline. A sample below three years suppresses anomaly statistics. A zero historical median suppresses percentage change. Percentiles use the empirical midrank. Short samples are descriptive. Hotspot activity measures satellite detections over grid cells and days. Fire occurrence, incident totals and burned area require other evidence.
 
 ## API and roadmap
 
-`/api/regions` returns study boundaries and archive dates. `/api/calendar`, `/api/activity`, `/api/anomalies` and `/api/seasonality` take `region`, optional `from` and `to` years. `/api/hotspots` supports `platform`, `daynight` and `day`. `/api/export` returns filtered activity CSV or hotspot CSV with `kind=hotspots`. The calendar also exports PNG.
+`/api/regions` returns study boundaries and archive dates. `/api/calendar`, `/api/activity`, `/api/anomalies` and `/api/seasonality` take `region`, optional `from` and `to` years. `/api/hotspots` supports `platform`, `daynight`, `day` and a `polygon` of semicolon-separated `longitude,latitude` vertices. `/api/export` returns filtered activity CSV, hotspot CSV with `kind=hotspots`, or held-out predictions with `kind=validation` and `platform`. The calendar also exports PNG. Drawn polygons filter the recent hotspots already within the selected study area and their CSV.
 
-Phases 1–6 have complete regional paths with NASA FIRMS inputs, a reproducible analytical build, Next.js API, interactive dashboard and verification. The pilot API reads versioned, precomputed JSON. The full history, Assam and California datasets, on-demand polygons, historical point exports, cloud/overpass masks, PostGIS storage and automated refresh remain future work. For Vercel, use the Next.js preset with the repository root. No API token is required for the included snapshot.
+The API reads a versioned, precomputed JSON snapshot. Historical polygon aggregation, historical point exports, cloud/overpass masks, and PostGIS storage remain open. For Vercel, use the Next.js preset with the repository root. No API token is required for the included snapshot.
 
 Sources include [NASA FIRMS archive](https://firms.modaps.eosdis.nasa.gov/download/), [NASA FIRMS active fire feeds](https://firms.modaps.eosdis.nasa.gov/content/active_fire/), [UNICEF Air for Tomorrow](https://github.com/UNICEF/airfortomorrow), and [Natural Earth](https://www.naturalearthdata.com/).

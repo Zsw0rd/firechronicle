@@ -30,6 +30,7 @@ PLATFORMS = {'t': 'terra', 'terra': 'terra', 'a': 'aqua', 'aqua': 'aqua',
 SENSORS = {'snpp': ('snpp',), 'modis': ('terra', 'aqua'), 'terra': ('terra',),
            'aqua': ('aqua',), 'noaa20': ('noaa20',), 'noaa21': ('noaa21',)}
 REFERENCE = 'snpp'
+HISTORY_PRIORITY = ('snpp', 'noaa20', 'noaa21', 'modis', 'terra', 'aqua')
 
 
 def read_json(path):
@@ -241,7 +242,7 @@ def render_history(daily, archive_bounds):
     models = {sensor: model for sensor in SENSORS if sensor != REFERENCE and (model := validate(months, sensor))}
     timeline = []
     for month, values in months.items():
-        source = next((sensor for sensor in SENSORS if sensor in values and
+        source = next((sensor for sensor in HISTORY_PRIORITY if sensor in values and
                        (sensor == REFERENCE or models.get(sensor, {}).get('accepted'))), None)
         if source is None:
             timeline.append({'month': month, 'activity': None, 'source': None,

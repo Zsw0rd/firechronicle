@@ -4,21 +4,24 @@ import { useEffect, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import type { FeatureCollection, Point } from 'geojson';
 import type { Map, GeoJSONSource, Popup } from 'maplibre-gl';
-import { platformLabels, type Hotspot, type Region } from '@/lib/types';
+import { platformLabels, type Coordinate, type Hotspot, type Region } from '@/lib/types';
 
 const colors: Record<string, string> = { terra: '#8edeef', aqua: '#8edeef', noaa20: '#ff9b52', noaa21: '#ffde83', snpp: '#f58b9d' };
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-export default function StudyMap({ regions, selected, points, onSelect }: {
+export default function StudyMap({ regions, selected, points, onSelect, vertices, drawing, onVertex }: {
   regions: Region[]; selected: Region; points: Hotspot[]; onSelect: (region: string) => void;
+  vertices: Coordinate[]; drawing: boolean; onVertex: (vertex: Coordinate) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
   const popup = useRef<Popup | null>(null);
   const choose = useRef(onSelect);
+  const draw = useRef({ drawing, onVertex });
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => { choose.current = onSelect; }, [onSelect]);
+  useEffect(() => { draw.current = { drawing, onVertex }; }, [drawing, onVertex]);
 
   useEffect(() => {
     let mounted = true;
@@ -26,7 +29,8 @@ export default function StudyMap({ regions, selected, points, onSelect }: {
       if (!mounted || !host.current) return;
       setWorkerUrl('/maplibre-worker.mjs');
       const bounds = new LngLatBounds();
-      regions.forEach((r) => bounds.extend([[r.bounds[0], r.bounds[1]], [r.bounds[2], r.bounds[3]]]));
+      const [west, south, east, north] = regions[0].bounds;
+      bounds.extend([[west, south], [east, north]]);
       const instance = new Map({
         container: host.current, bounds, fitBoundsOptions: { padding: 40 }, maxZoom: 12, minZoom: 1,
         attributionControl: false, dragRotate: false, pitchWithRotate: false,
@@ -36,6 +40,7 @@ export default function StudyMap({ regions, selected, points, onSelect }: {
             countries: { type: 'geojson', data: '/world.json', attribution: '<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>' },
             areas: { type: 'geojson', data: { type: 'FeatureCollection', features: regions.map((r) => ({ type: 'Feature', geometry: r.geometry, properties: { id: r.id } })) } },
             hotspots: { type: 'geojson', data: empty },
+            selection: { type: 'geojson', data: empty },
           },
           layers: [
             { id: 'ocean', type: 'background', paint: { 'background-color': '#0b1e29' } },
@@ -46,6 +51,9 @@ export default function StudyMap({ regions, selected, points, onSelect }: {
             { id: 'study-focus', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#ffb574', 'line-width': 2 } },
             { id: 'glow', type: 'circle', source: 'hotspots', paint: { 'circle-radius': 7, 'circle-color': ['get', 'color'], 'circle-opacity': 0.16, 'circle-blur': 0.85 } },
             { id: 'detections', type: 'circle', source: 'hotspots', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2, 7, 3.2, 10, 5], 'circle-color': ['get', 'color'], 'circle-opacity': 0.86 } },
+            { id: 'selection-fill', type: 'fill', source: 'selection', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#82f0df', 'fill-opacity': 0.15 } },
+            { id: 'selection-line', type: 'line', source: 'selection', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#8de6dc', 'line-width': 2, 'line-dasharray': [2, 2] } },
+            { id: 'selection-vertices', type: 'circle', source: 'selection', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#8de6dc', 'circle-radius': 4 } },
           ],
         },
       });
@@ -53,8 +61,13 @@ export default function StudyMap({ regions, selected, points, onSelect }: {
       instance.scrollZoom.disable();
       instance.on('load', () => { if (mounted) setReady(true); });
       instance.on('mouseenter', 'study-areas', () => { instance.getCanvas().style.cursor = 'pointer'; });
-      instance.on('mouseleave', 'study-areas', () => { instance.getCanvas().style.cursor = ''; });
+      instance.on('mouseleave', 'study-areas', () => { instance.getCanvas().style.cursor = draw.current.drawing ? 'crosshair' : ''; });
       instance.on('click', (event) => {
+        if (draw.current.drawing) {
+          const point = event.lngLat.wrap();
+          draw.current.onVertex([Number(point.lng.toFixed(6)), Number(point.lat.toFixed(6))]);
+          return;
+        }
         const marker = instance.queryRenderedFeatures(event.point, { layers: ['detections'] })[0];
         if (marker?.properties) {
           const p = marker.properties;
@@ -100,6 +113,17 @@ export default function StudyMap({ regions, selected, points, onSelect }: {
     popup.current?.remove();
     (map.current.getSource('hotspots') as GeoJSONSource).setData(collection);
   }, [ready, points]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    map.current.getCanvas().style.cursor = drawing ? 'crosshair' : '';
+    if (drawing) popup.current?.remove();
+    const features: FeatureCollection['features'] = vertices.map((coordinates) => ({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties: {} }));
+    const path = !drawing && vertices.length > 2 ? [...vertices, vertices[0]] : vertices;
+    if (vertices.length > 1) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: path }, properties: {} });
+    if (!drawing && vertices.length > 2) features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [path] }, properties: {} });
+    (map.current.getSource('selection') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
+  }, [ready, vertices, drawing]);
 
   return <div className="map-view">
     <div className="map-canvas" ref={host} />

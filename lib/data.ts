@@ -67,12 +67,12 @@ export function summarize(dataset: Dataset, region: Region, from: number, to: nu
   const series = dataset.series[region.id];
   const completeYears = Object.entries(Object.groupBy(series.months, (row) => row.month.slice(0, 4)))
     .filter(([, rows]) => rows?.length === 12 && rows.every((row) => row.activity !== null));
-  const baselineYears = completeYears.filter(([, rows]) => rows?.every((row) => row.status === 'observed'))
-    .map(([year]) => Number(year));
+  const baselineYears = [...new Set(series.months.filter((row) => row.status === 'observed')
+    .map((row) => Number(row.month.slice(0, 4))))];
   const seasonal = Array.from({ length: 12 }, () => new Map<number, number>());
   for (const row of series.months) {
     const year = Number(row.month.slice(0, 4));
-    if (baselineYears.includes(year) && row.activity !== null) {
+    if (row.status === 'observed' && row.activity !== null) {
       seasonal[Number(row.month.slice(5)) - 1].set(year, row.activity);
     }
   }
@@ -88,7 +88,7 @@ export function summarize(dataset: Dataset, region: Region, from: number, to: nu
     .map(([year, rows]) => ({ year: Number(year), activity: rows!.reduce((sum, row) => sum + (row.activity ?? 0), 0) }))
     .sort((a, b) => b.activity - a.activity)[0];
   const hotspotWindow = series.hotspots.length ? { first: series.hotspots.at(-1)!.day, last: series.hotspots[0].day } : null;
-  return { region, months, seasons, peakMonth: peak < 0 ? null : peak, busiestYear: busiest ?? null,
+  return { region, source: region.source ?? dataset.source, months, seasons, peakMonth: peak < 0 ? null : peak, busiestYear: busiest ?? null,
     baselineYears, recent: recentComparison(series, baselineYears), hotspotWindow, models: series.models };
 }
 
