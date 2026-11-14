@@ -1,4 +1,5 @@
 import type { Coordinate } from './types';
+import type { MultiPolygon, Polygon } from 'geojson';
 
 function turn([ax, ay]: Coordinate, [bx, by]: Coordinate, [cx, cy]: Coordinate) {
   return Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
@@ -40,4 +41,23 @@ export function containsPoint(vertices: Coordinate[], x: number, y: number) {
     if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
   }
   return inside;
+}
+
+export function polygonBounds(vertices: Coordinate[]): [number, number, number, number] {
+  return [Math.min(...vertices.map(([x]) => x)), Math.min(...vertices.map(([, y]) => y)),
+    Math.max(...vertices.map(([x]) => x)), Math.max(...vertices.map(([, y]) => y))];
+}
+
+export function intersectsRegion(vertices: Coordinate[], geometry: Polygon | MultiPolygon) {
+  const polygons = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) as Coordinate[][][];
+  const [west, south, east, north] = polygonBounds(vertices);
+  return polygons.some(([shell, ...holes]) => {
+    if (vertices.some(([x, y]) => containsPoint(shell, x, y) && !holes.some((hole) => containsPoint(hole, x, y)))) return true;
+    if (shell.some(([x, y]) => x >= west && x <= east && y >= south && y <= north && containsPoint(vertices, x, y))) return true;
+    return [shell, ...holes].some((ring) => ring.slice(1).some((b, i) => {
+      const a = ring[i];
+      if (Math.max(a[0], b[0]) < west || Math.min(a[0], b[0]) > east || Math.max(a[1], b[1]) < south || Math.min(a[1], b[1]) > north) return false;
+      return vertices.some((p, j) => intersects(a, b, p, vertices[(j + 1) % vertices.length]));
+    }));
+  });
 }

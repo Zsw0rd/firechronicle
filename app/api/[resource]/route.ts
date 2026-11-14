@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { csv, loadDataset, summarize } from '@/lib/data';
-import { containsPoint, readPolygon } from '@/lib/polygon';
+import { containsPoint, intersectsRegion, readPolygon } from '@/lib/polygon';
 import { filterArchive, loadHotspotIndex, loadHotspotMonth, summarizeHotspots } from '@/lib/hotspot-archive';
+import { buildAreaTimeline } from '@/lib/area-timeline';
 
 export const dynamic = 'force-dynamic';
 
-const resources = new Set(['regions', 'activity', 'calendar', 'anomalies', 'seasonality', 'hotspots', 'export']);
+const resources = new Set(['regions', 'activity', 'calendar', 'anomalies', 'seasonality', 'hotspots', 'export', 'area']);
 
 function download(name: string, body: string) {
   return new Response(body, { headers: { 'Content-Type': 'text/csv; charset=utf-8',
@@ -39,6 +40,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const series = dataset.series[region.id];
+  if (resource === 'area') {
+    const polygon = readPolygon(searchParams.get('polygon') ?? '');
+    if (!polygon) return NextResponse.json({ error: 'Draw a simple polygon to analyze an area.' }, { status: 400 });
+    if (!intersectsRegion(polygon, region.geometry)) {
+      return NextResponse.json({ error: 'The drawn area falls outside this study region.' }, { status: 422 });
+    }
+    try {
+      const timeline = await buildAreaTimeline(region.id, polygon, region.source ?? dataset.source, request.signal);
+      if (!timeline) return NextResponse.json({ error: 'Drawn-area timelines are available for Assam and California.' }, { status: 404 });
+      return NextResponse.json(timeline);
+    } catch (error) {
+      if (request.signal.aborted) return new Response(null, { status: 408 });
+      console.error('Unable to compute drawn-area timeline', error);
+      return NextResponse.json({ error: 'The area timeline could not be calculated. Try again.' }, { status: 503 });
+    }
+  }
   const exportKind = searchParams.get('kind') ?? 'activity';
   if (resource === 'export' && !['activity', 'hotspots', 'validation'].includes(exportKind)) {
     return NextResponse.json({ error: 'Unknown export.' }, { status: 400 });

@@ -13,7 +13,7 @@ function median(values: number[]) {
   return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
 }
 
-function compare(value: number | null, history: number[]): Comparison | null {
+export function compare(value: number | null, history: number[]): Comparison | null {
   const typical = median(history);
   if (value === null || typical === null || history.length < 3) return null;
   const rank = history.reduce((total, item) => total + (item < value ? 1 : item === value ? 0.5 : 0), 0);

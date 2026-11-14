@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, CircleHelp, Crosshair, Database, Flame,
-  Globe2, Layers3, LayoutDashboard, MapPin, Radio, Satellite, TrendingUp } from 'lucide-react';
-import { months, platformLabels, type CalendarMonth, type Coordinate, type DashboardData, type DataSource, type Hotspot, type HotspotResult, type Region } from '@/lib/types';
+  Globe2, Layers3, LayoutDashboard, Link2, MapPin, Radio, Satellite, TrendingUp } from 'lucide-react';
+import { months, platformLabels, type AreaTimeline, type CalendarMonth, type Coordinate, type DashboardData, type DataSource, type Hotspot, type HotspotResult, type Region } from '@/lib/types';
 import { readPolygon } from '@/lib/polygon';
+import type { SavedView } from '@/lib/view';
+import DrawnAreaTimeline from './area-timeline';
 import Chart from './chart';
 import StudyMap from './map';
 
@@ -191,28 +193,32 @@ function RecentComparison({ recent }: { recent: NonNullable<DashboardData['recen
   </section>;
 }
 
-export default function Dashboard({ regions, start, end, source, archive }: {
-  regions: Region[]; start: string; end: string; source: DataSource; archive: Record<string, string[]>;
+export default function Dashboard({ regions, start, end, source, archive, initial }: {
+  regions: Region[]; start: string; end: string; source: DataSource; archive: Record<string, string[]>; initial: SavedView;
 }) {
-  const [regionId, setRegion] = useState(regions[0].id);
-  const [from, setFrom] = useState(Number((regions[0].archiveStart ?? start).slice(0, 4)));
-  const [to, setTo] = useState(Number((regions[0].archiveEnd ?? end).slice(0, 4)));
+  const [regionId, setRegion] = useState(initial.region);
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [pointError, setPointError] = useState('');
   const [mapResult, setMapResult] = useState<{ query: string; data: HotspotResult } | null>(null);
   const [selectedMonth, setMonth] = useState('');
-  const [platform, setPlatform] = useState('');
-  const [daylight, setDaylight] = useState('');
+  const [platform, setPlatform] = useState(initial.platform);
+  const [daylight, setDaylight] = useState(initial.daynight);
   const [day, setDay] = useState('');
   const [availableDays, setAvailableDays] = useState<string[]>([]);
   const [methodOpen, setMethodOpen] = useState(false);
   const [loaded, setLoaded] = useState('');
   const [drawing, setDrawing] = useState(false);
-  const [vertices, setVertices] = useState<Coordinate[]>([]);
+  const [vertices, setVertices] = useState<Coordinate[]>(initial.vertices);
   const [imagery, setImagery] = useState(true);
-  const [mapMode, setMapMode] = useState<'recent' | 'archive'>('recent');
-  const [archiveMonth, setArchiveMonth] = useState('');
+  const [mapMode, setMapMode] = useState<'recent' | 'archive'>(initial.month ? 'archive' : 'recent');
+  const [archiveMonth, setArchiveMonth] = useState(initial.month);
+  const [areaRequest, setAreaRequest] = useState('');
+  const [areaAttempt, setAreaAttempt] = useState(0);
+  const [areaResult, setAreaResult] = useState<{ query: string; timeline?: AreaTimeline; error?: string } | null>(null);
+  const [shareFeedback, setShareFeedback] = useState('');
   const region = regions.find((item) => item.id === regionId)!;
   const first = region.archiveStart ?? start;
   const last = region.archiveEnd ?? end;
@@ -225,6 +231,9 @@ export default function Dashboard({ regions, start, end, source, archive }: {
   const archiveDate = mapMode === 'archive' && (archiveMonths.includes(archiveMonth) ? archiveMonth : archiveMonths.at(-1));
   const polygon = vertices.map(String).join(';');
   const validPolygon = !!readPolygon(polygon);
+  const areaQuery = !drawing && validPolygon && archiveMonths.length ? new URLSearchParams({ region: regionId, polygon }).toString() : '';
+  const pendingArea = areaRequest && areaRequest === areaQuery ? areaRequest : '';
+  const activeArea = pendingArea && areaResult?.query === pendingArea ? areaResult : null;
   const hotspotFilters = new URLSearchParams({ region: regionId, platform, daynight: daylight, day });
   if (archiveDate) hotspotFilters.set('month', archiveDate);
   if (!drawing && validPolygon) hotspotFilters.set('polygon', polygon);
@@ -265,6 +274,35 @@ export default function Dashboard({ regions, start, end, source, archive }: {
     return () => controller.abort();
   }, [mapParams]);
 
+  useEffect(() => {
+    if (!pendingArea) return;
+    const controller = new AbortController();
+    fetch(`/api/area?${pendingArea}`, { signal: controller.signal }).then(async (response) => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? 'The area timeline is unavailable.');
+      setAreaResult({ query: pendingArea, timeline: body });
+    }).catch((err: Error) => { if (err.name !== 'AbortError') setAreaResult({ query: pendingArea, error: err.message }); });
+    return () => controller.abort();
+  }, [pendingArea, areaAttempt]);
+
+  async function shareView() {
+    const share = new URL(window.location.href);
+    const view = new URLSearchParams({ region: regionId, from: String(from), to: String(to) });
+    if (archiveDate) view.set('month', archiveDate);
+    if (platform) view.set('platform', platform);
+    if (daylight) view.set('daynight', daylight);
+    if (!drawing && validPolygon) view.set('polygon', polygon);
+    share.search = view.toString();
+    share.hash = archiveDate || (!drawing && validPolygon) ? '#hotspot-map' : '';
+    window.history.replaceState(null, '', share);
+    try {
+      await navigator.clipboard.writeText(share.href);
+      setShareFeedback('Link copied');
+    } catch {
+      setShareFeedback('Copy the link from your address bar');
+    }
+  }
+
   function select(id: string) {
     if (id === regionId) return;
     setRegion(id);
@@ -273,6 +311,8 @@ export default function Dashboard({ regions, start, end, source, archive }: {
     setTo(Number((next.archiveEnd ?? end).slice(0, 4)));
     setDrawing(false);
     setVertices([]);
+    setAreaRequest('');
+    setShareFeedback('');
     setDay('');
     setMonth('');
     setPlatform('');
@@ -307,7 +347,9 @@ export default function Dashboard({ regions, start, end, source, archive }: {
     </aside>
     <div className="workspace-body">
       <header className="topbar"><div className="top-inner"><span className="breadcrumb"><Globe2 size={16} /> Study areas <ChevronRight size={13} /> <strong>{region.name}</strong></span>
-        <div className="top-actions"><button className="icon-button mobile-method" type="button" aria-label="Methodology" onClick={() => setMethodOpen(true)}><CircleHelp size={17} /></button>
+        <div className="top-actions"><span className="share-feedback" role="status">{shareFeedback}</span>
+          <button className="icon-button" type="button" aria-label="Copy view link" title="Copy view link" onClick={shareView}><Link2 size={17} /></button>
+          <button className="icon-button mobile-method" type="button" aria-label="Methodology" onClick={() => setMethodOpen(true)}><CircleHelp size={17} /></button>
           <a className="primary-button" href={`/api/export?${params}`}><ArrowDownToLine size={16} /> Export activity</a></div>
       </div></header>
       <main className="dashboard">
@@ -345,7 +387,13 @@ export default function Dashboard({ regions, start, end, source, archive }: {
               <button type="button" disabled={!vertices.length} onClick={() => setVertices((previous) => previous.slice(0, -1))}>Undo point</button>
               <button type="button" onClick={() => { setDrawing(false); setVertices([]); }}>Cancel</button>
               <span role="status">{vertices.length >= 3 && !validPolygon ? 'Use a shape with no crossing edges.' : `Click the map to add at least 3 points · ${vertices.length}/40`}</span></>
-              : validPolygon ? <><button type="button" onClick={() => setVertices([])}>Clear selection</button><span>Drawn-area filter active</span></>
+              : validPolygon ? <><button type="button" onClick={() => { setVertices([]); setAreaRequest(''); }}>Clear selection</button>
+                {areaQuery ? <button type="button" className="area-action" disabled={!!pendingArea && !activeArea} onClick={() => {
+                  if (activeArea?.timeline) { document.getElementById('area-timeline')?.scrollIntoView(); return; }
+                  setAreaResult(null);
+                  setAreaRequest(areaQuery);
+                  setAreaAttempt((attempt) => attempt + 1);
+                }}>{activeArea?.timeline ? 'View area timeline' : 'Analyze area history'}</button> : <span>Drawn-area filter active</span>}</>
                 : <button type="button" onClick={() => setDrawing(true)}><Crosshair size={14} /> Draw hotspot area</button>}
             <span className="point-status" role="status">{pointError || (visibleMap ? (visibleMap.total > points.length ? `${format.format(points.length)} of ${format.format(visibleMap.total)} plotted` : `${format.format(visibleMap.total)} detections`) : 'Loading detections…')}</span>
           </div>
@@ -369,6 +417,13 @@ export default function Dashboard({ regions, start, end, source, archive }: {
           </div>}
         </section>
       </div>
+
+      {pendingArea && !activeArea && <p className="panel empty" role="status">Calculating monthly activity for the drawn area…</p>}
+      {activeArea?.error && <p className="panel empty" role="alert">{activeArea.error}</p>}
+      {activeArea?.timeline && <DrawnAreaTimeline region={regionId} title={region.name} polygon={polygon} timeline={activeArea.timeline}
+        from={from} to={to} mapMonth={archiveDate || ''} onMap={(month) => {
+          changeMapMode('archive', month);
+        }} />}
 
       {error && <p className="panel empty" role="alert">{error}</p>}
       {current ? <><Calendar data={current} active={active} onSelect={setMonth} onMap={active && archiveMonths.includes(active.month) ? () => {

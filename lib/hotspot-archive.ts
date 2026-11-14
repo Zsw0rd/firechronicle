@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-import { containsPoint } from './polygon';
+import { containsPoint, polygonBounds } from './polygon';
 import type { Coordinate, Hotspot } from './types';
 
 const directory = join(process.cwd(), 'data', 'hotspot-archive');
@@ -37,8 +37,7 @@ export function* filterArchive(data: Buffer, month: string, platform: string | n
   if (platformIndex === -1) return;
   const date = day ? Number(day.slice(-2)) : null;
   if (day && !day.startsWith(`${month}-`)) return;
-  const bounds = polygon && [Math.min(...polygon.map(([x]) => x)), Math.min(...polygon.map(([, y]) => y)),
-    Math.max(...polygon.map(([x]) => x)), Math.max(...polygon.map(([, y]) => y))];
+  const bounds = polygon && polygonBounds(polygon);
   for (let offset = 0; offset < data.length; offset += stride) {
     const flags = data.readUInt8(offset + 16);
     const sensor = data.readUInt8(offset + 15);

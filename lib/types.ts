@@ -69,6 +69,12 @@ export interface HotspotResult {
   platforms: { platform: string; detections: number; cellDays: number | null; archiveDays: number | null }[];
 }
 
+export interface AreaTimeline {
+  months: CalendarMonth[];
+  models: Record<string, { rawMae: number; adjustedMae: number; trainingMonths: number; accepted: boolean }>;
+  source: DataSource;
+}
+
 export interface RegionSeries {
   months: Month[];
   models: Record<string, Calibration>;
