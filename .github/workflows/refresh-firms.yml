@@ -16,6 +16,11 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -31,3 +36,6 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Refresh NASA FIRMS snapshot'
           git push
+      - name: Publish refreshed snapshot
+        if: env.VERCEL_TOKEN != '' && env.VERCEL_ORG_ID != '' && env.VERCEL_PROJECT_ID != '' && github.ref == 'refs/heads/main'
+        run: npx --yes vercel@65.16.0 deploy --prod --archive=tgz --yes --token "$VERCEL_TOKEN"

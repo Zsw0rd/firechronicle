@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import validation from '@/data/transition-validation.json';
 import type { Comparison, DashboardData, Dataset, RecentWindow, Region, RegionSeries } from './types';
 
 export async function loadDataset(): Promise<Dataset> {
@@ -21,7 +22,7 @@ export function compare(value: number | null, history: number[]): Comparison | n
     change: typical > 0 ? (value - typical) / typical * 100 : null, years: history.length };
 }
 
-function recentComparison(series: RegionSeries, baselineYears: number[], monthToDate = false): RecentWindow | null {
+function recentComparison(series: RegionSeries, baselineYears: number[], ineligible: Set<string>, monthToDate = false): RecentWindow | null {
   const available = Object.keys(series.recent).sort();
   const last = available.at(-1);
   if (!last) return null;
@@ -30,7 +31,7 @@ function recentComparison(series: RegionSeries, baselineYears: number[], monthTo
   const window = monthToDate ? Array.from({ length: Number(last.slice(-2)) }, (_, index) =>
     `${last.slice(0, 7)}-${String(index + 1).padStart(2, '0')}`) : [];
   const platform = ['snpp', 'noaa20', 'noaa21', 'modis', 'aqua', 'terra'].find(
-    (sensor) => daily[last]?.[sensor] && (sensor === 'snpp' || series.models[sensor]?.accepted) &&
+    (sensor) => !ineligible.has(sensor) && daily[last]?.[sensor] && (sensor === 'snpp' || series.models[sensor]?.accepted) &&
       window.every((day) => daily[day]?.[sensor]),
   );
   if (!platform) return null;
@@ -67,6 +68,8 @@ function recentComparison(series: RegionSeries, baselineYears: number[], monthTo
 
 export function summarize(dataset: Dataset, region: Region, from: number, to: number): DashboardData {
   const series = dataset.series[region.id];
+  const transition = (validation.regions as Record<string, Record<string, { raw_mae: number; adjusted_mae: number }>>)[region.id] ?? {};
+  const ineligible = new Set(Object.entries(transition).filter(([, score]) => score.adjusted_mae >= score.raw_mae).map(([sensor]) => sensor));
   const completeYears = Object.entries(Object.groupBy(series.months, (row) => row.month.slice(0, 4)))
     .filter(([, rows]) => rows?.length === 12 && rows.every((row) => row.activity !== null));
   const baselineYears = [...new Set(series.months.filter((row) => row.status === 'observed')
@@ -90,8 +93,8 @@ export function summarize(dataset: Dataset, region: Region, from: number, to: nu
     .map(([year, rows]) => ({ year: Number(year), activity: rows!.reduce((sum, row) => sum + (row.activity ?? 0), 0) }))
     .sort((a, b) => b.activity - a.activity)[0];
   const hotspotWindow = series.hotspots.length ? { first: series.hotspots.at(-1)!.day, last: series.hotspots[0].day } : null;
-  return { region, source: region.source ?? dataset.source, months, seasons, peakMonth: peak < 0 ? null : peak, busiestYear: busiest ?? null,
-    baselineYears, recent: recentComparison(series, baselineYears), monthToDate: recentComparison(series, baselineYears, true),
+  return { region, recentUpdatedAt: dataset.recentUpdatedAt, source: region.source ?? dataset.source, months, seasons, peakMonth: peak < 0 ? null : peak, busiestYear: busiest ?? null,
+    baselineYears, recent: recentComparison(series, baselineYears, ineligible), monthToDate: recentComparison(series, baselineYears, ineligible, true),
     hotspotWindow, models: series.models };
 }
 

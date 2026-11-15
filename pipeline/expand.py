@@ -3,11 +3,14 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from shapely.geometry import mapping, shape
@@ -119,9 +122,41 @@ def retain_recent_month(series, replacement):
     retained = {}
     for snapshot in (series.get('recentMonth', {}), series.get('recent', {}), replacement):
         for day, platforms in snapshot.items():
-            if day.startswith(latest) and latest:
+            if latest and day.startswith(latest):
                 retained.setdefault(day, {}).update(platforms)
     return retained
+
+
+def backfill_month(month, region, key):
+    latest = date.fromisoformat(max(month))
+    first = latest.replace(day=1)
+    bounds = ','.join(str(round(value, 6)) for value in region[0]['bounds'])
+    for platform in ('noaa20', 'noaa21'):
+        missing = [first + timedelta(days=i) for i in range(latest.day)
+                   if platform not in month.get((first + timedelta(days=i)).isoformat(), {})]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'backfill.csv'
+            while missing:
+                start = missing[0]
+                chunk = [day for day in missing if day < start + timedelta(days=5)]
+                missing = missing[len(chunk):]
+                days = (chunk[-1] - start).days + 1
+                source = f'VIIRS_{platform.upper()}_NRT'
+                url = f'https://firms.modaps.eosdis.nasa.gov/api/area/csv/{quote(key, safe="")}/{source}/{bounds}/{days}/{start}'
+                try:
+                    with urlopen(url, timeout=15) as response:
+                        path.write_bytes(response.read(16 * 1024 * 1024 + 1))
+                    if path.stat().st_size > 16 * 1024 * 1024:
+                        raise ValueError('FIRMS response exceeded the backfill size limit')
+                    counts, cells, _, _, dates = ingest({'kind': 'recent', 'platforms': [platform]}, path, [region], {})
+                except (OSError, ValueError):
+                    print(f'FIRMS backfill unavailable for {region[0]["id"]}, {platform}, {start}', flush=True)
+                    continue
+                wanted = {day.isoformat() for day in chunk}.intersection(dates)
+                coverage = defaultdict(set, {platform: wanted})
+                name = region[0]['id']
+                for day, values in daily_values(wanted, coverage, counts[name], cells[name]).items():
+                    month.setdefault(day, {}).update(values)
 
 
 def refresh_recent(output, raw):
@@ -135,6 +170,12 @@ def refresh_recent(output, raw):
         series = data['series'][key]
         series['recentMonth'] = retain_recent_month(series, value['recent'])
         series.update(value)
+    map_key = os.environ.get('FIRMS_MAP_KEY')
+    if map_key:
+        for region in regions:
+            month = data['series'][region[0]['id']]['recentMonth']
+            if month:
+                backfill_month(month, region, map_key)
     data['recentInputs'] = evidence
     data['recentUpdatedAt'] = datetime.now(timezone.utc).isoformat()
     write_json(output, data)

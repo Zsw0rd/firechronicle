@@ -32,6 +32,12 @@ FireChronicle addresses [Harmonization of MODIS and VIIRS Hot Spots](https://www
 
 MODIS improved in all four areas. The Laos NOAA-20 result worsened in the later period, despite the small improvement in the existing leave-one-year-out check. Treat that adjustment as unproven for continuity after Suomi-NPP. This check evaluates transfer over observed overlap, and early pre-VIIRS months have no reference measurements for direct validation.
 
+The dashboard now shows the later-year check by calendar quarter. Later-year regressions exclude the corresponding adjustment from recent regional comparisons. To regenerate the panel data after a historical rebuild, run `python -m pipeline.chronological_holdout --json` and save its stdout as `data/transition-validation.json`.
+
+The calendar's Raw mode shows one sensor's unadjusted cell-days using the same activity color scale as Harmonized mode. The calibration chart holds its axis fixed while switching between raw values and withheld-year estimates. Start from either guided case and use Saved views to retain a region or drawn boundary in the current browser.
+
+Scheduled Vercel publishing uses GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. The optional `FIRMS_MAP_KEY` lets the refresh request missing NOAA-20 and NOAA-21 near real-time days from the start of the current UTC month. The backfill leaves days with no returned observations unavailable. Standard NOAA-21 overlap still needs to be ingested before evaluating a transfer to Suomi-NPP. [FIRMS area API](https://firms.modaps.eosdis.nasa.gov/api/area/)
+
 ## Demo outline
 
 In the full regional selection, the busiest recurring window is February–April in Assam (median 7,799 active cell-days over 13 seasons) and August–October in California (median 9,660.5 active cell-days over 12 seasons).

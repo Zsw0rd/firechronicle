@@ -167,6 +167,20 @@ select:hover { border-color: #9dbbb0; }
 .validation > div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #f6f9f7; }
 .validation strong { margin-top: 4px; font: 700 20px var(--heading); }
 .calibration-note { padding: 0 16px 14px; color: var(--muted); font-size: 12px; }
+.guided-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; margin: 0 0 14px; }
+.guided-cases article, .watchlist { padding: 12px 14px; }
+.guided-cases p, .watchlist small, .transition-validation p { margin: 5px 0; color: var(--muted); font-size: 12px; }
+.guided-cases a, .month-provenance a, .watchlist a { color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
+.guided-cases a { font-size: 12px; margin-right: 8px; }
+.watchlist { margin-bottom: 14px; }
+.watchlist summary, .transition-validation summary { cursor: pointer; font-weight: 700; color: var(--teal); }
+.watchlist ul { padding-left: 20px; }
+.watchlist li { margin: 6px 0; }
+.watchlist li button { margin-left: 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 4px; }
+.transition-validation { margin: 0 16px 14px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; }
+.transition-sensor { margin: 8px 0; font-size: 12px; }
+.month-provenance { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.comparison-controls { margin: 12px 16px 0; }
 .critical-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; padding: 0 16px 16px; }
 .critical-season, .critical-months { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 8px; }
 .critical-season { background: #f3f8f5; }

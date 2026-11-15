@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, CircleHelp, Crosshair, Database, Flame,
   Globe2, Layers3, LayoutDashboard, Link2, MapPin, Radio, Satellite, TrendingUp } from 'lucide-react';
 import { months, platformLabels, type AreaTimeline, type CalendarMonth, type Coordinate, type DashboardData, type DataSource, type Hotspot, type HotspotResult, type Region } from '@/lib/types';
@@ -8,6 +8,7 @@ import { readPolygon } from '@/lib/polygon';
 import type { SavedView } from '@/lib/view';
 import DrawnAreaTimeline from './area-timeline';
 import CriticalPeriods from './critical-periods';
+import { GuidedCases, Watchlist, TransitionValidation } from './challenge-upgrades';
 import Chart from './chart';
 import StudyMap from './map';
 
@@ -36,11 +37,17 @@ function colorIndex(row: CalendarMonth, mode: 'activity' | 'anomaly', ceiling: n
 }
 
 function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; active: CalendarMonth | undefined; onSelect: (key: string) => void; onMap?: () => void }) {
-  const [mode, setMode] = useState<'activity' | 'anomaly'>('activity');
+  const [mode, setMode] = useState<'activity' | 'raw' | 'anomaly'>('activity');
+  const [sensor, setSensor] = useState('modis');
+  const sensors = [...new Set(data.months.flatMap((row) => Object.keys(row.sensors)))];
+  const rawSensor = sensors.includes(sensor) ? sensor : sensors[0];
+  const valueOf = (row: CalendarMonth) => mode === 'raw' ? row.sensors[rawSensor]?.active ?? null : mode === 'anomaly' ? row.comparison?.change ?? null : row.activity;
   const years = [...new Set(data.months.map((row) => row.month.slice(0, 4)))].reverse();
-  const ceiling = Math.max(1, ...data.months.map((row) => row.activity ?? 0));
+  const ceiling = Math.max(1, ...data.months.map((row) => Math.max(row.activity ?? 0, ...Object.values(row.sensors).map((s) => s.active))));
   const lookup = new Map(data.months.map((row) => [row.month, row]));
-  const colors = mode === 'activity' ? heat : divergence;
+  const colors = mode === 'anomaly' ? divergence : heat;
+  const shadeFor = (row: CalendarMonth) => mode === 'raw' ? colorIndex({ ...row, activity: valueOf(row) }, 'activity', ceiling) : colorIndex(row, mode, ceiling);
+  const measure = mode === 'raw' ? `${platformLabels[rawSensor] ?? 'Sensor'} · unadjusted active grid-cell days` : mode === 'activity' ? 'VIIRS-equivalent active grid-cell days' : 'Percent change from same-month median';
 
   function savePng() {
     const image = document.createElement('canvas');
@@ -55,7 +62,7 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
     ctx.fillText(`${data.region.name} · Burning calendar`, 32, 48);
     ctx.fillStyle = '#4f6165';
     ctx.font = '16px sans-serif';
-    ctx.fillText(mode === 'activity' ? 'VIIRS-equivalent active grid-cell days' : 'Percent change from same-month median', 32, 80);
+    ctx.fillText(measure, 32, 80);
     months.forEach((month, index) => ctx.fillText(month, 102 + index * 77, 124));
     years.forEach((year, j) => {
       const y = j * 48 + 142;
@@ -63,14 +70,15 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
       ctx.fillText(year, 32, y + 24);
       months.forEach((_, i) => {
         const row = lookup.get(`${year}-${String(i + 1).padStart(2, '0')}`);
-        const index = row ? colorIndex(row, mode, ceiling) : null;
+        const index = row ? shadeFor(row) : null;
         const x = 90 + i * 77;
         ctx.fillStyle = index === null ? '#eff1ef' : colors[index];
         ctx.fillRect(x, y, 70, 38);
-        const value = mode === 'activity' ? row?.activity : row?.comparison?.change;
-        ctx.fillStyle = index !== null && (mode === 'activity' ? index >= 5 : index === 0 || index === 6) ? '#ffffff' : '#222f32';
+        const value = row ? valueOf(row) : null;
+        ctx.fillStyle = index !== null && (mode !== 'anomaly' ? index >= 5 : index === 0 || index === 6) ? '#ffffff' : '#222f32';
         ctx.font = '13px monospace';
-        ctx.fillText(value == null ? '–' : mode === 'activity' ? format.format(value) : signed(value), x + 8, y + 24);
+        const mark = mode !== 'raw' && row?.status === 'calibrated' ? '*' : '';
+        ctx.fillText(value == null ? '–' : `${mode === 'anomaly' ? signed(value) : format.format(value)}${mark}`, x + 8, y + 24);
       });
     });
     ctx.fillStyle = '#4f6165';
@@ -85,12 +93,14 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
 
   return <section className="panel calendar-panel" id="calendar">
     <div className="panel-heading">
-      <div><h2><CalendarDays /> Burning calendar</h2><p>{mode === 'activity' ? 'Monthly activity in VIIRS-equivalent active grid-cell days' : 'Monthly change from the historical median for the same month'}</p></div>
+      <div><h2><CalendarDays /> Burning calendar</h2><p>{measure}</p></div>
       <div className="actions">
         <div className="segmented" aria-label="Calendar mode">
-          <button type="button" aria-pressed={mode === 'activity'} onClick={() => setMode('activity')}>Activity</button>
+          <button type="button" aria-pressed={mode === 'activity'} onClick={() => setMode('activity')}>Harmonized</button>
+          <button type="button" disabled={!rawSensor} aria-pressed={mode === 'raw'} onClick={() => setMode('raw')}>Raw</button>
           <button type="button" aria-pressed={mode === 'anomaly'} onClick={() => setMode('anomaly')}>Anomaly</button>
         </div>
+        {mode === 'raw' && <select aria-label="Raw calendar sensor" value={rawSensor ?? ''} onChange={(event) => setSensor(event.target.value)}>{sensors.map((id) => <option key={id} value={id}>{platformLabels[id]}</option>)}</select>}
         <button type="button" className="icon-button" onClick={savePng} title="Download calendar PNG" aria-label="Download calendar PNG"><ArrowDownToLine size={16} /></button>
       </div>
     </div>
@@ -99,17 +109,20 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
       <tbody>{years.map((year) => <tr key={year}><th scope="row">{year}</th>{months.map((month, index) => {
         const key = `${year}-${String(index + 1).padStart(2, '0')}`;
         const row = lookup.get(key);
-        const shade = row ? colorIndex(row, mode, ceiling) : null;
-        const value = mode === 'activity' ? row?.activity : row?.comparison?.change;
-        const label = value == null ? 'Unavailable' : mode === 'activity' ? format.format(value) : signed(value);
-        return <td key={key}><button type="button" data-month={key} className={shade === null ? 'missing' : ''} style={shade === null ? undefined : { background: colors[shade], color: (mode === 'activity' ? shade >= 5 : shade === 0 || shade === 6) ? '#fff' : '#222f32' }}
-          aria-label={`${month} ${year}, ${label}${row?.status === 'calibrated' ? ', calibrated estimate' : ''}`} aria-pressed={active?.month === key} disabled={!row} onClick={() => onSelect(key)}>{value == null ? '–' : label}{value != null && row?.status === 'calibrated' && <sup>*</sup>}</button></td>;
+        const shade = row ? shadeFor(row) : null;
+        const value = row ? valueOf(row) : null;
+        const label = value == null ? 'Unavailable' : mode === 'anomaly' ? signed(value) : format.format(value);
+        const calibrated = mode !== 'raw' && row?.status === 'calibrated';
+        return <td key={key}><button type="button" data-month={key} className={shade === null ? 'missing' : ''} style={shade === null ? undefined : { background: colors[shade], color: (mode !== 'anomaly' ? shade >= 5 : shade === 0 || shade === 6) ? '#fff' : '#222f32' }}
+          aria-label={`${month} ${year}, ${label}${calibrated ? ', calibrated estimate' : ''}`} aria-pressed={active?.month === key} disabled={!row} onClick={() => onSelect(key)}>{value == null ? '–' : label}{value != null && calibrated && <sup>*</sup>}</button></td>;
       })}</tr>)}</tbody>
     </table></div> : <p className="empty">No archived months in this range.</p>}
     <div className="calendar-caption">
-      <div className="heat-legend"><span>{mode === 'activity' ? 'Lower' : 'Below median'}</span><div>{colors.map((color) => <i key={color} style={{ background: color }} />)}</div><span>{mode === 'activity' ? 'Higher' : 'Above median'}</span></div>
-      <span>{data.months.some((row) => row.status === 'calibrated') && <span>* Calibrated</span>} <i className="missing-key" /> Unavailable</span>
+      <div className="heat-legend"><span>{mode === 'anomaly' ? 'Below median' : 'Lower'}</span><div>{colors.map((color) => <i key={color} style={{ background: color }} />)}</div><span>{mode === 'anomaly' ? 'Above median' : 'Higher'}</span></div>
+      <span>{mode !== 'raw' && data.months.some((row) => row.status === 'calibrated') && <span>* Calibrated</span>} <i className="missing-key" /> Unavailable</span>
     </div>
+    {mode !== 'raw' && <details className="transition-validation"><summary>Calendar source changes</summary><ul>{data.months.filter((row, index) => row.source && row.source !== data.months[index - 1]?.source).map((row) =>
+      <li key={row.month}>{monthText(row.month)} · {platformLabels[row.source!]} · {row.status}</li>)}</ul></details>}
     {active && <div className="month-detail" aria-live="polite">
       <div><strong>{monthText(active.month)}</strong><span>{active.source ? platformLabels[active.source] : 'Archive unavailable'}</span></div>
       <div><strong>{active.activity === null ? '—' : format.format(active.activity)}</strong><span>{active.status === 'calibrated' ? 'Calibrated activity' : 'Active grid-cell days'}</span></div>
@@ -117,8 +130,9 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
       <div><strong>{active.comparison?.change == null ? '—' : signed(active.comparison.change)}</strong><span>{active.comparison ? `${percentileText(active.comparison.percentile)} · ${active.comparison.years} comparison years` : 'Comparison unavailable'}</span></div>
       {Object.keys(active.sensors).length > 0 && <div className="sensor-counts">
         {Object.keys(active.sensors).filter((id) => !['terra', 'aqua'].includes(id) || !active.sensors.modis).map((id) =>
-          <span key={id}>{platformLabels[id]} · {format.format(active.sensors[id].detections)} detections</span>)}
+          <span key={id}>{platformLabels[id]} · {format.format(active.sensors[id].active)} unadjusted cell-days · {format.format(active.sensors[id].detections)} detections</span>)}
       </div>}
+      <p className="month-provenance">{active.source ? `Complete monthly archive · ${active.status === 'calibrated' ? `calibrated estimate, factor ×${active.factor?.toFixed(2)}` : 'observed reference'}` : 'No eligible complete month'} · <a href={data.source.url}>Archive source</a></p>
       {onMap && <button type="button" className="text-action" onClick={onMap}><Globe2 size={14} /> View this month on map <ArrowUpRight size={13} /></button>}
     </div>}
   </section>;
@@ -156,10 +170,12 @@ function History({ data }: { data: DashboardData }) {
 
 function Harmonization({ data }: { data: DashboardData }) {
   const [requested, setRequested] = useState('modis');
+  const [adjusted, setAdjusted] = useState(false);
   const sensor = data.models[requested] ? requested : Object.keys(data.models)[0];
   const evidence = data.models[sensor];
   const same = evidence?.predictions ?? [];
-  const options = [['reference', 'Suomi‑NPP observed', '#237e72'], ['unadjusted', 'Before calibration', '#7e8897'], ['predicted', 'Withheld-year estimate', '#bc5831']] as const;
+  const options = [['reference', 'Suomi‑NPP observed', '#237e72'], adjusted ? ['predicted', 'Withheld-year estimate', '#bc5831'] as const : ['unadjusted', platformLabels[sensor], '#7e8897'] as const] as const;
+  const max = Math.ceil(Math.max(1, ...same.flatMap((p) => [p.reference, p.unadjusted, p.predicted])));
   return <section className="panel explorer" id="harmonization"><div className="panel-heading"><div><h2><Layers3 /> Sensor harmonization</h2><p>Each year was predicted using factors trained on the other years.</p></div>
     <div className="actions"><select aria-label="Calibration sensor" value={sensor ?? ''} onChange={(e) => setRequested(e.target.value)}>
       {Object.keys(data.models).map((key) => <option key={key} value={key}>{platformLabels[key]}</option>)}
@@ -170,13 +186,15 @@ function Harmonization({ data }: { data: DashboardData }) {
       <div><span>Change in error</span><strong className={evidence.accepted ? 'positive' : 'accent'}>{evidence.rawMae ? signed((evidence.adjustedMae / evidence.rawMae - 1) * 100) : '—'}</strong></div>
       <div><span>Withheld evaluation</span><strong>{evidence.folds.length} years</strong></div>
     </div>
+      <div className="comparison-controls"><div className="segmented" aria-label="Comparison mode"><button type="button" aria-pressed={!adjusted} onClick={() => setAdjusted(false)}>Before calibration</button><button type="button" aria-pressed={adjusted} onClick={() => setAdjusted(true)}>After calibration</button></div></div>
       <Chart label="Observed and withheld-year estimated active grid-cell days for each month" option={{ animation: false,
-        grid: { ...chartGrid, top: 54 }, xAxis: { ...axis, type: 'category', data: same.map((point) => point.month) }, yAxis: vertical, tooltip,
+        grid: { ...chartGrid, top: 54 }, xAxis: { ...axis, type: 'category', data: same.map((point) => point.month) }, yAxis: { ...vertical, max }, tooltip,
         legend: { top: 8, textStyle: { color: '#516165' } }, series: options.map(([field, label, color]) => ({
           name: label, type: 'line', showSymbol: false, itemStyle: { color }, data: same.map((point) => point[field]),
         })) }} />
       <p className="calibration-note">90% of held-out monthly estimates were within {format.format(evidence.errorP90)} active grid-cell days of Suomi‑NPP. {evidence.accepted ? 'This sensor is eligible for the harmonized series.' : 'This adjustment had higher or equal error, so its estimates are unavailable in the harmonized series.'}</p>
     </> : <p className="empty">At least three overlapping years are needed to validate a calibration.</p>}
+    <TransitionValidation region={data.region.id} />
   </section>;
 }
 
@@ -208,7 +226,7 @@ export default function Dashboard({ regions, start, end, source, archive, initia
   const [error, setError] = useState('');
   const [pointError, setPointError] = useState('');
   const [mapResult, setMapResult] = useState<{ query: string; data: HotspotResult } | null>(null);
-  const [selectedMonth, setMonth] = useState('');
+  const [selectedMonth, setMonth] = useState(initial.month);
   const [platform, setPlatform] = useState(initial.platform);
   const [daylight, setDaylight] = useState(initial.daynight);
   const [day, setDay] = useState('');
@@ -224,6 +242,7 @@ export default function Dashboard({ regions, start, end, source, archive, initia
   const [areaAttempt, setAreaAttempt] = useState(0);
   const [areaResult, setAreaResult] = useState<{ query: string; timeline?: AreaTimeline; error?: string } | null>(null);
   const [shareFeedback, setShareFeedback] = useState('');
+  const reachedInitialLink = useRef(false);
   const region = regions.find((item) => item.id === regionId)!;
   const first = region.archiveStart ?? start;
   const last = region.archiveEnd ?? end;
@@ -290,7 +309,7 @@ export default function Dashboard({ regions, start, end, source, archive, initia
     return () => controller.abort();
   }, [pendingArea, areaAttempt]);
 
-  async function shareView() {
+  function viewLink() {
     const share = new URL(window.location.href);
     const view = new URLSearchParams({ region: regionId, from: String(from), to: String(to) });
     if (archiveDate) view.set('month', archiveDate);
@@ -299,6 +318,11 @@ export default function Dashboard({ regions, start, end, source, archive, initia
     if (!drawing && validPolygon) view.set('polygon', polygon);
     share.search = view.toString();
     share.hash = archiveDate || (!drawing && validPolygon) ? '#hotspot-map' : '';
+    return share;
+  }
+
+  async function shareView() {
+    const share = viewLink();
     window.history.replaceState(null, '', share);
     try {
       await navigator.clipboard.writeText(share.href);
@@ -327,6 +351,12 @@ export default function Dashboard({ regions, start, end, source, archive, initia
   }
 
   const current = loaded === params ? data : null;
+  useEffect(() => {
+    if (!current || reachedInitialLink.current) return;
+    reachedInitialLink.current = true;
+    const anchor = window.location.hash.slice(1);
+    if (anchor) document.getElementById(anchor)?.scrollIntoView();
+  }, [current]);
   const recent = current?.recent;
   const change = recent?.comparison?.change;
   const latest = current?.hotspotWindow;
@@ -360,6 +390,7 @@ export default function Dashboard({ regions, start, end, source, archive, initia
       </div></header>
       <main className="dashboard">
       <div className="intro"><div><h1>Regional fire activity</h1><p>Explore satellite-detected fire activity, historical patterns, and sensor coverage.</p></div></div>
+      <GuidedCases region={regionId} />
       <div className="filters" aria-label="Dashboard filters">
         <label className="region-filter"><span><MapPin size={14} /> Study area</span><div><select aria-label="Study area" value={regionId} onChange={(e) => select(e.target.value)}>{regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><ChevronDown size={15} /></div></label>
         <label><span>From year</span><div><select value={from} onChange={(e) => { setFrom(Number(e.target.value)); setMonth(''); }}>{years.filter((year) => year <= to).map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={15} /></div></label>
@@ -374,9 +405,11 @@ export default function Dashboard({ regions, start, end, source, archive, initia
         <div className="metric"><span><Radio size={15} /> Busiest year</span><strong>{current?.busiestYear?.year ?? '—'}</strong><small>Among complete years in this range</small></div>
       </div>
 
+      <Watchlist name={`${region.name} · ${archiveDate ? monthText(archiveDate) : 'Recent'}${!drawing && validPolygon ? ' · Drawn area' : ''}`} buildLink={viewLink} />
       <div className="overview-grid">
         <section className="panel map-panel" id="hotspot-map"><div className="panel-heading"><div><h2>Hotspot explorer</h2>
-          <p>{archiveDate ? `${monthText(archiveDate)} · Standard processing` : latest ? `${dateText(latest.first)} – ${dateText(latest.last)} · Provisional` : 'NASA FIRMS provisional observations'}</p></div>
+          <p>{archiveDate ? `${monthText(archiveDate)} · Standard processing` : latest ? `${dateText(latest.first)} – ${dateText(latest.last)} · Provisional` : 'NASA FIRMS provisional observations'}</p>
+          {!archiveDate && current?.recentUpdatedAt && <p><time dateTime={current.recentUpdatedAt}>Feed refreshed {current.recentUpdatedAt.slice(0, 10)} at {current.recentUpdatedAt.slice(11, 16)} UTC</time></p>}</div>
           <div className="actions"><button className="icon-button" type="button" aria-label="Satellite imagery" aria-pressed={imagery} title="Toggle satellite imagery" onClick={() => setImagery(!imagery)}><Layers3 size={16} /></button>
             <a className="icon-button" aria-label="Download hotspot CSV" title="Download hotspot CSV" href={`/api/export?${mapParams}&kind=hotspots`}><ArrowDownToLine size={16} /></a></div></div>
           <StudyMap regions={regions} selected={region} points={points} onSelect={select} drawing={drawing} vertices={vertices} imagery={imagery}

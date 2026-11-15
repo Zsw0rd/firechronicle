@@ -1,0 +1,254 @@
+{
+  "from": "2023-01",
+  "to": "2025-06",
+  "regions": {
+    "thailand": {
+      "modis": {
+        "training_months": 36,
+        "test_months": 30,
+        "raw_mae": 7571.73,
+        "adjusted_mae": 956.45,
+        "raw_bias": -7571.73,
+        "adjusted_bias": 810.05,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 17130.33,
+            "after": 1516.17
+          },
+          "2": {
+            "months": 9,
+            "before": 6765.89,
+            "after": 1311.1
+          },
+          "3": {
+            "months": 6,
+            "before": 231.67,
+            "after": 114.61
+          },
+          "4": {
+            "months": 6,
+            "before": 1782.67,
+            "after": 426.72
+          }
+        }
+      },
+      "noaa20": {
+        "training_months": 36,
+        "test_months": 30,
+        "raw_mae": 533.17,
+        "adjusted_mae": 373.31,
+        "raw_bias": 429.17,
+        "adjusted_bias": 179.45,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 1103.56,
+            "after": 628.74
+          },
+          "2": {
+            "months": 9,
+            "before": 474.78,
+            "after": 512.12
+          },
+          "3": {
+            "months": 6,
+            "before": 106.17,
+            "after": 41.4
+          },
+          "4": {
+            "months": 6,
+            "before": 192.17,
+            "after": 113.84
+          }
+        }
+      }
+    },
+    "laos": {
+      "modis": {
+        "training_months": 36,
+        "test_months": 30,
+        "raw_mae": 7137.3,
+        "adjusted_mae": 2247.23,
+        "raw_bias": -7137.03,
+        "adjusted_bias": 1393.58,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 13135.44,
+            "after": 1810.43
+          },
+          "2": {
+            "months": 9,
+            "before": 10409.22,
+            "after": 5632.11
+          },
+          "3": {
+            "months": 6,
+            "before": 11.83,
+            "after": 26.44
+          },
+          "4": {
+            "months": 6,
+            "before": 357.67,
+            "after": 45.9
+          }
+        }
+      },
+      "noaa20": {
+        "training_months": 36,
+        "test_months": 30,
+        "raw_mae": 333.77,
+        "adjusted_mae": 437.01,
+        "raw_bias": -162.83,
+        "adjusted_bias": -376.59,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 603.67,
+            "after": 569.9
+          },
+          "2": {
+            "months": 9,
+            "before": 466.89,
+            "after": 850.13
+          },
+          "3": {
+            "months": 6,
+            "before": 6.33,
+            "after": 4.89
+          },
+          "4": {
+            "months": 6,
+            "before": 56.67,
+            "after": 50.09
+          }
+        }
+      }
+    },
+    "assam": {
+      "modis": {
+        "training_months": 125,
+        "test_months": 25,
+        "raw_mae": 686.48,
+        "adjusted_mae": 171.01,
+        "raw_bias": -686.48,
+        "adjusted_bias": 43.96,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 1090.89,
+            "after": 235.32
+          },
+          "2": {
+            "months": 7,
+            "before": 867,
+            "after": 240.51
+          },
+          "3": {
+            "months": 4,
+            "before": 24.75,
+            "after": 24.23
+          },
+          "4": {
+            "months": 5,
+            "before": 235.2,
+            "after": 75.36
+          }
+        }
+      },
+      "noaa20": {
+        "training_months": 55,
+        "test_months": 22,
+        "raw_mae": 70.27,
+        "adjusted_mae": 58.55,
+        "raw_bias": 10,
+        "adjusted_bias": -22.37,
+        "quarters": {
+          "1": {
+            "months": 8,
+            "before": 98,
+            "after": 82.04
+          },
+          "2": {
+            "months": 7,
+            "before": 88.43,
+            "after": 82.34
+          },
+          "3": {
+            "months": 2,
+            "before": 5,
+            "after": 2.14
+          },
+          "4": {
+            "months": 5,
+            "before": 26.6,
+            "after": 10.25
+          }
+        }
+      }
+    },
+    "california": {
+      "modis": {
+        "training_months": 125,
+        "test_months": 25,
+        "raw_mae": 940.88,
+        "adjusted_mae": 306.06,
+        "raw_bias": -940.88,
+        "adjusted_bias": -222.85,
+        "quarters": {
+          "1": {
+            "months": 9,
+            "before": 661.22,
+            "after": 258.85
+          },
+          "2": {
+            "months": 7,
+            "before": 791.86,
+            "after": 159.98
+          },
+          "3": {
+            "months": 4,
+            "before": 1559.5,
+            "after": 674.65
+          },
+          "4": {
+            "months": 5,
+            "before": 1158,
+            "after": 300.67
+          }
+        }
+      },
+      "noaa20": {
+        "training_months": 55,
+        "test_months": 22,
+        "raw_mae": 70.55,
+        "adjusted_mae": 40.58,
+        "raw_bias": 57.64,
+        "adjusted_bias": 8.23,
+        "quarters": {
+          "1": {
+            "months": 8,
+            "before": 67.88,
+            "after": 46.07
+          },
+          "2": {
+            "months": 7,
+            "before": 66.71,
+            "after": 42.03
+          },
+          "3": {
+            "months": 2,
+            "before": 61.5,
+            "after": 9.44
+          },
+          "4": {
+            "months": 5,
+            "before": 83.8,
+            "after": 42.22
+          }
+        }
+      }
+    }
+  }
+}

@@ -127,10 +127,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     months: result.months.map(({ month, comparison }) => ({ month, comparison })) });
   if (resource === 'seasonality') return NextResponse.json({ region: region.id, baselineYears: result.baselineYears, medians: result.seasons });
   return download(`firechronicle-${region.id}-${fromText}-${toText}`, csv([
-    ['region', 'month_utc', 'viirs_equivalent_active_cell_days', 'status', 'platform', 'calibration_factor', 'calibration_holdout_abs_error_p90', 'same_month_median', 'change_percent', 'percentile', 'baseline_sample_size', 'method', 'data_source', 'source_url'],
+    ['region', 'month_utc', 'viirs_equivalent_active_cell_days', 'status', 'platform', 'calibration_factor', 'calibration_holdout_abs_error_p90', 'same_month_median', 'change_percent', 'percentile', 'baseline_sample_size', 'method', 'data_source', 'source_url', 'source_archive_days', 'source_unadjusted_cell_days', 'source_detections'],
     ...result.months.map((row) => [region.name, row.month, row.activity, row.status, row.source, row.factor,
       row.status === 'calibrated' && row.source ? result.models[row.source]?.errorP90 : null,
       row.comparison?.median, row.comparison?.change, row.comparison?.percentile, row.comparison?.years,
-      dataset.methodVersion, result.source.label, result.source.url]),
+      dataset.methodVersion, result.source.label, result.source.url,
+      row.source ? new Date(Date.UTC(Number(row.month.slice(0, 4)), Number(row.month.slice(5)), 0)).getUTCDate() : null,
+      row.source ? row.sensors[row.source]?.active : null, row.source ? row.sensors[row.source]?.detections : null]),
   ]));
 }

@@ -85,6 +85,7 @@ export interface RegionSeries {
 }
 
 export interface Dataset {
+  recentUpdatedAt?: string;
   schemaVersion: number;
   methodVersion: string;
   generatedAt: string;
@@ -101,6 +102,7 @@ export interface RecentWindow {
 }
 
 export interface DashboardData {
+  recentUpdatedAt?: string;
   region: Region;
   source: DataSource;
   months: CalendarMonth[];
