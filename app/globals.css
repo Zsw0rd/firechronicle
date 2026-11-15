@@ -167,6 +167,17 @@ select:hover { border-color: #9dbbb0; }
 .validation > div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #f6f9f7; }
 .validation strong { margin-top: 4px; font: 700 20px var(--heading); }
 .calibration-note { padding: 0 16px 14px; color: var(--muted); font-size: 12px; }
+.critical-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; padding: 0 16px 16px; }
+.critical-season, .critical-months { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 8px; }
+.critical-season { background: #f3f8f5; }
+.critical-grid h3 { margin: 0 0 7px; font-size: 13px; }
+.critical-grid p { margin: 4px 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.critical-grid small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.critical-season strong { color: var(--teal); font: 700 26px/1.2 var(--heading); }
+.critical-months .sensor-table { overflow-x: auto; margin-bottom: 5px; }
+.critical-months .text-action { white-space: nowrap; }
+.critical-months th small { display: block; }
+.recent-coverage-note { padding: 0 16px 5px; color: var(--muted); font-size: 12px; }
 .area-counts { display: flex; flex-wrap: wrap; gap: 7px 15px; padding: 0 16px 6px; color: var(--muted); font-size: 12px; }
 .area-counts strong { color: var(--ink); }
 .area-inspector { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; margin: 0 16px 12px; border-top: 1px solid var(--line); padding-top: 9px; color: var(--muted); font-size: 12px; }
@@ -201,6 +212,7 @@ footer > span svg, footer a:hover { color: var(--teal); }
   .sidebar-source { justify-content: center; padding-inline: 0; }
 }
 @media (max-width: 670px) {
+  .critical-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 11px; }
   .share-feedback { position: absolute; right: 12px; top: 100px; background: #fff; border-radius: 5px; }
   .workspace { display: block; }
   .sidebar { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; height: auto; padding: 8px 10px; }

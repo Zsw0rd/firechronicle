@@ -79,6 +79,7 @@ export interface RegionSeries {
   months: Month[];
   models: Record<string, Calibration>;
   recent: Record<string, Record<string, SensorCount>>;
+  recentMonth?: RegionSeries['recent'];
   hotspots: Hotspot[];
   daily: Record<string, Record<string, number>>;
 }
@@ -94,6 +95,11 @@ export interface Dataset {
   series: Record<string, RegionSeries>;
 }
 
+export interface RecentWindow {
+  first: string; last: string; activity: number; sensor: string; comparison: Comparison | null;
+  daily: { date: string; cumulative: number; historicalMedian: number | null }[];
+}
+
 export interface DashboardData {
   region: Region;
   source: DataSource;
@@ -102,8 +108,8 @@ export interface DashboardData {
   peakMonth: number | null;
   busiestYear: { year: number; activity: number } | null;
   baselineYears: number[];
-  recent: { first: string; last: string; activity: number; sensor: string; comparison: Comparison | null;
-    daily: { date: string; cumulative: number; historicalMedian: number | null }[] } | null;
+  recent: RecentWindow | null;
+  monthToDate: RecentWindow | null;
   hotspotWindow: { first: string; last: string } | null;
   models: Record<string, Calibration>;
 }

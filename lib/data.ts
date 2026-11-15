@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Comparison, DashboardData, Dataset, Region, RegionSeries } from './types';
+import type { Comparison, DashboardData, Dataset, RecentWindow, Region, RegionSeries } from './types';
 
 export async function loadDataset(): Promise<Dataset> {
   const body = await readFile(join(process.cwd(), 'data', 'firechronicle.json'), 'utf8');
@@ -21,30 +21,32 @@ export function compare(value: number | null, history: number[]): Comparison | n
     change: typical > 0 ? (value - typical) / typical * 100 : null, years: history.length };
 }
 
-function recentComparison(series: RegionSeries, baselineYears: number[]): DashboardData['recent'] {
+function recentComparison(series: RegionSeries, baselineYears: number[], monthToDate = false): RecentWindow | null {
   const available = Object.keys(series.recent).sort();
   const last = available.at(-1);
   if (!last) return null;
 
-  const current = series.recent[last];
+  const daily = monthToDate ? series.recentMonth ?? series.recent : series.recent;
+  const window = monthToDate ? Array.from({ length: Number(last.slice(-2)) }, (_, index) =>
+    `${last.slice(0, 7)}-${String(index + 1).padStart(2, '0')}`) : [];
   const platform = ['snpp', 'noaa20', 'noaa21', 'modis', 'aqua', 'terra'].find(
-    (sensor) => current[sensor] && (sensor === 'snpp' || series.models[sensor]?.accepted),
+    (sensor) => daily[last]?.[sensor] && (sensor === 'snpp' || series.models[sensor]?.accepted) &&
+      window.every((day) => daily[day]?.[sensor]),
   );
   if (!platform) return null;
 
   const model = series.models[platform];
-  const window: string[] = [];
   const cursor = new Date(`${last}T00:00:00Z`);
-  while (window.length < 7) {
+  while (!monthToDate && window.length < 7) {
     const date = cursor.toISOString().slice(0, 10);
-    if (!series.recent[date]?.[platform]) break;
+    if (!daily[date]?.[platform]) break;
     window.unshift(date);
     cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
   let activity = 0;
   const cumulative = window.map((day) => {
     const factor = platform === 'snpp' ? 1 : model.byMonth[day.slice(5, 7)] ?? model.pooled;
-    activity += series.recent[day][platform].active * factor;
+    activity += daily[day][platform].active * factor;
     return activity;
   });
 
@@ -89,7 +91,8 @@ export function summarize(dataset: Dataset, region: Region, from: number, to: nu
     .sort((a, b) => b.activity - a.activity)[0];
   const hotspotWindow = series.hotspots.length ? { first: series.hotspots.at(-1)!.day, last: series.hotspots[0].day } : null;
   return { region, source: region.source ?? dataset.source, months, seasons, peakMonth: peak < 0 ? null : peak, busiestYear: busiest ?? null,
-    baselineYears, recent: recentComparison(series, baselineYears), hotspotWindow, models: series.models };
+    baselineYears, recent: recentComparison(series, baselineYears), monthToDate: recentComparison(series, baselineYears, true),
+    hotspotWindow, models: series.models };
 }
 
 export function csv(rows: (string | number | null | undefined)[][]) {

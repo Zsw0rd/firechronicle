@@ -114,6 +114,16 @@ def recent_by_region(regions, raw, refresh=False):
             for m, _ in regions}, evidence
 
 
+def retain_recent_month(series, replacement):
+    latest = max(replacement, default='')[:7]
+    retained = {}
+    for snapshot in (series.get('recentMonth', {}), series.get('recent', {}), replacement):
+        for day, platforms in snapshot.items():
+            if day.startswith(latest) and latest:
+                retained.setdefault(day, {}).update(platforms)
+    return retained
+
+
 def refresh_recent(output, raw):
     data = read_json(output)
     regions = [(region, shape(region['geometry'])) for region in data['regions']]
@@ -122,7 +132,9 @@ def refresh_recent(output, raw):
     if any(date.fromisoformat(item['lastFeedDay']) < last_allowed for item in evidence):
         raise ValueError('A FIRMS rolling feed is older than the expected snapshot window')
     for key, value in recent.items():
-        data['series'][key].update(value)
+        series = data['series'][key]
+        series['recentMonth'] = retain_recent_month(series, value['recent'])
+        series.update(value)
     data['recentInputs'] = evidence
     data['recentUpdatedAt'] = datetime.now(timezone.utc).isoformat()
     write_json(output, data)

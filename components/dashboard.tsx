@@ -7,6 +7,7 @@ import { months, platformLabels, type AreaTimeline, type CalendarMonth, type Coo
 import { readPolygon } from '@/lib/polygon';
 import type { SavedView } from '@/lib/view';
 import DrawnAreaTimeline from './area-timeline';
+import CriticalPeriods from './critical-periods';
 import Chart from './chart';
 import StudyMap from './map';
 
@@ -101,7 +102,7 @@ function Calendar({ data, active, onSelect, onMap }: { data: DashboardData; acti
         const shade = row ? colorIndex(row, mode, ceiling) : null;
         const value = mode === 'activity' ? row?.activity : row?.comparison?.change;
         const label = value == null ? 'Unavailable' : mode === 'activity' ? format.format(value) : signed(value);
-        return <td key={key}><button type="button" className={shade === null ? 'missing' : ''} style={shade === null ? undefined : { background: colors[shade], color: (mode === 'activity' ? shade >= 5 : shade === 0 || shade === 6) ? '#fff' : '#222f32' }}
+        return <td key={key}><button type="button" data-month={key} className={shade === null ? 'missing' : ''} style={shade === null ? undefined : { background: colors[shade], color: (mode === 'activity' ? shade >= 5 : shade === 0 || shade === 6) ? '#fff' : '#222f32' }}
           aria-label={`${month} ${year}, ${label}${row?.status === 'calibrated' ? ', calibrated estimate' : ''}`} aria-pressed={active?.month === key} disabled={!row} onClick={() => onSelect(key)}>{value == null ? '–' : label}{value != null && row?.status === 'calibrated' && <sup>*</sup>}</button></td>;
       })}</tr>)}</tbody>
     </table></div> : <p className="empty">No archived months in this range.</p>}
@@ -179,16 +180,20 @@ function Harmonization({ data }: { data: DashboardData }) {
   </section>;
 }
 
-function RecentComparison({ recent }: { recent: NonNullable<DashboardData['recent']> }) {
+function RecentComparison({ recent, monthToDate }: { recent: NonNullable<DashboardData['recent']>; monthToDate: DashboardData['monthToDate'] }) {
+  const [showMonth, setShowMonth] = useState(true);
+  const window = (showMonth && monthToDate) || recent;
   return <section className="panel explorer"><div className="panel-heading"><div>
     <h2><Radio /> Recent vs. historical</h2>
-    <p>Cumulative VIIRS-equivalent activity · {dateText(recent.first)} – {dateText(recent.last)}</p>
-  </div></div>
+    <p>{window === monthToDate ? 'Month to date' : 'Rolling window'} · {dateText(window.first)} – {dateText(window.last)} UTC</p>
+  </div>{monthToDate && <div className="segmented" aria-label="Recent comparison period"><button type="button" aria-pressed={showMonth} onClick={() => setShowMonth(true)}>Month to date</button>
+    <button type="button" aria-pressed={!showMonth} onClick={() => setShowMonth(false)}>Rolling window</button></div>}</div>
+    {!monthToDate && <p className="recent-coverage-note">Month-to-date comparison needs complete feed coverage from the first day. The chart compares the available window with the same dates in prior years.</p>}
     <Chart label="Recent cumulative active grid-cell days and the historical median for the same dates" option={{ animation: false,
-      grid: { ...chartGrid, top: 48 }, xAxis: { ...axis, type: 'category', data: recent.daily.map((row) => monthText(row.date.slice(0, 7)).split(' ')[0] + ` ${Number(row.date.slice(-2))}`) },
+      grid: { ...chartGrid, top: 48 }, xAxis: { ...axis, type: 'category', data: window.daily.map((row) => monthText(row.date.slice(0, 7)).split(' ')[0] + ` ${Number(row.date.slice(-2))}`) },
       yAxis: vertical, tooltip, legend: { top: 5, textStyle: { color: '#516165' } }, series: [
-        { name: `${platformLabels[recent.sensor]} · provisional`, type: 'line', data: recent.daily.map((row) => row.cumulative), itemStyle: { color: '#b95a30' } },
-        ...(recent.comparison ? [{ name: 'Same-date historical median', type: 'line', data: recent.daily.map((row) => row.historicalMedian), itemStyle: { color: '#237e72' }, lineStyle: { type: 'dashed' } }] : []),
+        { name: `${platformLabels[window.sensor]} · provisional`, type: 'line', data: window.daily.map((row) => row.cumulative), itemStyle: { color: '#b95a30' } },
+        ...(window.comparison ? [{ name: 'Same-date historical median', type: 'line', data: window.daily.map((row) => row.historicalMedian), itemStyle: { color: '#237e72' }, lineStyle: { type: 'dashed' } }] : []),
       ] }} />
   </section>;
 }
@@ -327,6 +332,7 @@ export default function Dashboard({ regions, start, end, source, archive, initia
   const latest = current?.hotspotWindow;
   const mapSatellites = archiveDate ? ['terra', 'aqua', 'snpp', 'noaa20'] : ['terra', 'aqua', 'snpp', 'noaa20', 'noaa21'];
   const rail = [['#top', 'Overview', LayoutDashboard], ['#hotspot-map', 'Hotspot explorer', Globe2], ['#calendar', 'Burning calendar', CalendarDays],
+    ['#critical-periods', 'Critical periods', Activity],
     ['#trends', 'Trends & seasonality', TrendingUp], ['#harmonization', 'Sensor calibration', Layers3]] as const;
   const [navigation, setNavigation] = useState('#top');
 
@@ -428,7 +434,15 @@ export default function Dashboard({ regions, start, end, source, archive, initia
       {error && <p className="panel empty" role="alert">{error}</p>}
       {current ? <><Calendar data={current} active={active} onSelect={setMonth} onMap={active && archiveMonths.includes(active.month) ? () => {
         changeMapMode('archive', active.month); setNavigation('#hotspot-map'); document.getElementById('hotspot-map')?.scrollIntoView();
-      } : undefined} /><History data={current} />{recent && <RecentComparison recent={recent} />}<Harmonization data={current} /></>
+      } : undefined} /><CriticalPeriods rows={current.months} name={region.name} onInspect={(month) => {
+        setMonth(month);
+        setNavigation('#calendar');
+        requestAnimationFrame(() => {
+          const cell = document.querySelector<HTMLButtonElement>(`[data-month="${month}"]`);
+          cell?.focus({ preventScroll: true });
+          cell?.scrollIntoView({ block: 'center', inline: 'nearest' });
+        });
+      }} /><History data={current} />{recent && <RecentComparison recent={recent} monthToDate={current.monthToDate} />}<Harmonization data={current} /></>
         : !error && <p className="panel empty" role="status">Loading historical activity…</p>}
       <footer><span><Flame size={15} /> FireChronicle</span><a href={currentSource.url} target="_blank" rel="noreferrer">{currentSource.label} <ArrowUpRight size={13} /></a></footer>
     </main>

@@ -2,6 +2,8 @@
 
 FireChronicle compares NASA FIRMS active-fire detections across satellites and time. The dashboard combines a recent hotspot map, monthly burning calendar, seasonal patterns, year comparisons and held-out calibration results.
 
+The [Space Apps roadmap](docs/space-apps.md) maps the official brief to the current build, submission materials, and remaining validation work.
+
 ## Run locally
 
 Requires Node.js 22+ and npm. A generated regional dataset and basemap are included.
@@ -17,7 +19,7 @@ Open [the local dashboard](http://localhost:3000). For a production build, run `
 
 - **Study areas.** Thailand and a Laos study area clipped at 21.8°N, the northern edge of the available archive window. Natural Earth's 1:50m country boundaries define the clips. The map uses Natural Earth 1:110m context boundaries.
 - **Historical archive.** January 2020 through June 2025, scoped to the standard-product portion of the [UNICEF Air for Tomorrow mirror of NASA FIRMS](https://github.com/UNICEF/airfortomorrow/tree/bf887c7269e1b2747b55ee33f948c3a886b7b3c5/data/raw/firms/historical). Each region has 66 overlapping months of MODIS Terra/Aqua, VIIRS Suomi-NPP and VIIRS NOAA-20 detections. Archive-window dates indicate extract availability. Per-cell overpasses, valid fire-mask pixels and cloud coverage remain unverified.
-- **Recent snapshot.** The bundled data contain provisional FIRMS detections acquired November 7–14, 2026. The comparison uses full feed dates November 8–13 and aligns those dates against 2020–2024. November 7 and 14 are retained as map points because the rolling feed starts and ends partway through those dates. Labels use the actual acquisition window of each new snapshot.
+- **Recent snapshot.** The dashboard gives the UTC dates for the latest bundled FIRMS feed. The map includes detections on feed boundary dates. Historical comparisons use complete feed days and align them with the same dates in prior years. A month-to-date comparison appears once a single eligible satellite has continuous data from the first day of the month through the latest complete feed date.
 
 ## Rebuild or extend the dataset
 

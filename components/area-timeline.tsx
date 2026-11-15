@@ -5,6 +5,7 @@ import { ArrowDownToLine, ChartNoAxesCombined, MapPin } from 'lucide-react';
 import type { AreaTimeline, CalendarMonth } from '@/lib/types';
 import { months, platformLabels } from '@/lib/types';
 import Chart from './chart';
+import CriticalPeriods from './critical-periods';
 
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 
@@ -42,7 +43,7 @@ export default function DrawnAreaTimeline({ region, title, polygon, timeline, fr
     ? (mode === 'activity' ? row.activity : row.comparison?.change ?? null) : null);
   const axisLabel = { color: '#59696d', fontSize: 11 };
 
-  return <section className="panel explorer area-timeline" id="area-timeline">
+  return <><section className="panel explorer area-timeline" id="area-timeline">
     <div className="panel-heading"><div><h2><ChartNoAxesCombined /> Drawn-area timeline</h2><p>{title} · {mode === 'activity' ? 'VIIRS-equivalent active grid-cell days per month' : 'Change from the median for the same month'}</p></div>
       <div className="actions"><div className="segmented" aria-label="Drawn-area measure">
         <button type="button" aria-pressed={mode === 'activity'} onClick={() => setMode('activity')}>Activity</button>
@@ -76,5 +77,8 @@ export default function DrawnAreaTimeline({ region, title, polygon, timeline, fr
         </tbody></table></div>
       </details>}
     </> : <p className="empty">No archive months in this year range.</p>}
-  </section>;
+  </section>{rows.length > 0 && <CriticalPeriods rows={rows} name={title} area onInspect={(month) => {
+    onMap(month);
+    document.getElementById('area-timeline')?.scrollIntoView();
+  }} />}</>;
 }
